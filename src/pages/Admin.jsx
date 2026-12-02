@@ -2327,7 +2327,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
         <table className="mobile-card-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
           <thead style={{ backgroundColor: '#F9FAFB' }}>
             <tr>
-              <th style={thStyle}>Booking ID</th>
+              <th style={{ ...thStyle, whiteSpace: 'nowrap' }}>Booking ID</th>
               <th style={thStyle}>Guest Name</th>
               <th style={thStyle}>Hotel</th>
               <th style={thStyle}>Check In - Check Out</th>
@@ -2339,7 +2339,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
           <tbody>
             {filteredBookings.map((b, idx) => (
               <tr key={b.id} style={{ borderBottom: idx === filteredBookings.length - 1 ? 'none' : '1px solid #E5E7EB' }}>
-                <td data-label="Booking ID" style={{ ...tdStyle, color: '#6B7280', fontSize: '0.85rem' }}>
+                <td data-label="Booking ID" style={{ ...tdStyle, color: '#6B7280', fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
                   <button
                     onClick={() => setViewingBooking(b)}
                     style={{
@@ -2349,7 +2349,8 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
                       fontWeight: 700,
                       cursor: 'pointer',
                       padding: 0,
-                      textDecoration: 'underline'
+                      textDecoration: 'underline',
+                      whiteSpace: 'nowrap'
                     }}
                   >
                     {formatOrderNumber(b.id)}
@@ -4082,7 +4083,7 @@ function ReportsView({ bookings, properties, rooms = [], inventoryAlerts = [] })
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
           <thead style={{ backgroundColor: '#F9FAFB' }}>
             <tr>
-              <th style={thStyle}>Booking ID</th>
+              <th style={{ ...thStyle, whiteSpace: 'nowrap' }}>Booking ID</th>
               <th style={thStyle}>Guest</th>
               <th style={thStyle}>Hotel</th>
               <th style={thStyle}>Dates</th>
