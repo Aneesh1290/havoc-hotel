@@ -1693,6 +1693,18 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState('all');
 
+  const formatOrderNumber = (id) => {
+    if (id == null || id === '') return '#ORD-0000';
+    const str = String(id).replace(/^#/, '');
+    if (/^\d+$/.test(str)) {
+      return `#ORD-${str.padStart(4, '0')}`;
+    }
+    if (str.toUpperCase().startsWith('ORD')) {
+      return `#${str.toUpperCase()}`;
+    }
+    return `#ORD-${str.substring(0, 8).toUpperCase()}`;
+  };
+
   const safeFormatDate = (dateVal, formatStr = 'dd MMM yyyy') => {
     if (!dateVal) return '-';
     try {
@@ -1762,7 +1774,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   if (viewingBooking) {
     const b = viewingBooking;
     const isPaid = (b.status || '').toLowerCase().includes('paid') || (b.status || '').toLowerCase().includes('confirmed');
-    const orderCode = b.id ? (b.id.toString().startsWith('#') ? b.id : `#ORD_${b.id.toString().substring(0, 8)}`) : '#ORD_001';
+    const orderCode = formatOrderNumber(b.id);
     let checkInFormatted = '-';
     let checkOutFormatted = '-';
     try {
@@ -2340,7 +2352,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
                       textDecoration: 'underline'
                     }}
                   >
-                    #{b.id.toString().substring(0,8)}
+                    {formatOrderNumber(b.id)}
                   </button>
                 </td>
                 <td data-label="Guest" style={{ ...tdStyle, fontWeight: 500, color: '#111827', textAlign: 'right' }}>
@@ -2439,7 +2451,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
             <div style={{ padding: '18px 22px', borderBottom: '1px solid #E5E7EB', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F9FAFB' }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: '#111827' }}>
-                  Booking #{selectedBooking.id}
+                  Order {formatOrderNumber(selectedBooking.id)}
                 </h3>
                 <div style={{ fontSize: '0.8rem', color: '#6B7280', marginTop: 2 }}>
                   {selectedBooking.createdAt ? `Created: ${selectedBooking.createdAt}` : 'Reservation Details'}
