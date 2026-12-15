@@ -10,7 +10,7 @@ export default function Booking() {
   const { propertyId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { properties, rooms, bookings, addBooking, taxRate, paymentSettings } = useHotels();
+  const { properties, rooms, bookings, addBooking, taxRate, paymentSettings, offers = [] } = useHotels();
 
   const property = properties.find(p => p.id === propertyId);
   const propertyRooms = rooms.filter(r => r.propertyId === propertyId);
@@ -146,6 +146,41 @@ export default function Booking() {
     e.preventDefault();
     if (!couponCode.trim()) return;
     const code = couponCode.trim().toUpperCase();
+
+    const matchedOffer = (offers || []).find(
+      o => (o.code || '').trim().toUpperCase() === code
+    );
+
+    if (matchedOffer) {
+      if (matchedOffer.status && matchedOffer.status !== 'Active') {
+        setCouponApplied(false);
+        setCouponDiscount(0);
+        setCouponMessage('This coupon code is currently inactive.');
+        return;
+      }
+      if (matchedOffer.endDate) {
+        const end = new Date(`${matchedOffer.endDate}T23:59:59`);
+        if (!isNaN(end.getTime()) && end < new Date()) {
+          setCouponApplied(false);
+          setCouponDiscount(0);
+          setCouponMessage('This coupon code has expired.');
+          return;
+        }
+      }
+      if (matchedOffer.propertyId && matchedOffer.propertyId !== 'all' && String(matchedOffer.propertyId) !== String(propertyId)) {
+        setCouponApplied(false);
+        setCouponDiscount(0);
+        setCouponMessage('This coupon is not valid for this property.');
+        return;
+      }
+
+      const pct = Number(matchedOffer.discountPercent) || 10;
+      setCouponApplied(true);
+      setCouponDiscount(pct / 100);
+      setCouponMessage(`Coupon applied! ${pct}% discount added.`);
+      return;
+    }
+
     if (code === 'SABHARWAL10' || code === 'WELCOME10') {
       setCouponApplied(true);
       setCouponDiscount(0.10);
@@ -157,7 +192,7 @@ export default function Booking() {
     } else {
       setCouponApplied(false);
       setCouponDiscount(0);
-      setCouponMessage('Invalid coupon code. Try WELCOME10');
+      setCouponMessage('Invalid or expired coupon code.');
     }
   };
 

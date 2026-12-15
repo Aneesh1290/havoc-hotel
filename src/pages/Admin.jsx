@@ -4129,26 +4129,45 @@ function ReportsView({ bookings, properties, rooms = [], inventoryAlerts = [] })
 }
 
 function OffersView() {
-  const { offers, addOffer, removeOffer, offersEnabled, toggleOffers } = useHotels();
+  const { offers, addOffer, removeOffer, offersEnabled, toggleOffers, properties = [] } = useHotels();
   const [showModal, setShowModal] = useState(false);
-  const [offerForm, setOfferForm] = useState({ title: '', description: '', code: '', expires: '' });
+  const [offerForm, setOfferForm] = useState({
+    title: '',
+    description: '',
+    code: '',
+    endDate: '',
+    propertyId: 'all',
+    discountPercent: '10'
+  });
 
   const handleAddOffer = (e) => {
     e.preventDefault();
     if (!offerForm.title || !offerForm.code) return;
-    
+
+    const selectedProp = properties.find(p => String(p.id) === String(offerForm.propertyId));
     const newOffer = {
       id: Date.now(),
       title: offerForm.title,
       description: offerForm.description,
-      code: offerForm.code.toUpperCase(),
+      code: offerForm.code.trim().toUpperCase(),
       status: 'Active',
-      expires: offerForm.expires || '30 days'
+      endDate: offerForm.endDate,
+      expires: offerForm.endDate || 'No Expiry',
+      propertyId: offerForm.propertyId || 'all',
+      propertyName: offerForm.propertyId === 'all' ? 'All Properties' : (selectedProp?.name || 'Selected Property'),
+      discountPercent: Math.min(100, Math.max(1, Number(offerForm.discountPercent) || 10))
     };
-    
+
     addOffer(newOffer);
     setShowModal(false);
-    setOfferForm({ title: '', description: '', code: '', expires: '' });
+    setOfferForm({
+      title: '',
+      description: '',
+      code: '',
+      endDate: '',
+      propertyId: 'all',
+      discountPercent: '10'
+    });
   };
 
   const handleRemoveOffer = (id) => {
@@ -4176,10 +4195,22 @@ function OffersView() {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
         {offers.map(offer => (
           <div key={offer.id} style={{ backgroundColor: 'white', padding: 24, borderRadius: 16, border: '1px solid #E5E7EB', position: 'relative' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
-              <span style={{ padding: '4px 12px', backgroundColor: '#ECFDF5', color: '#10B981', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600 }}>{offer.status}</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16, gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ padding: '4px 12px', backgroundColor: '#ECFDF5', color: '#10B981', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600 }}>{offer.status}</span>
+                <span style={{ padding: '4px 10px', backgroundColor: '#EFF6FF', color: '#1D4ED8', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600 }}>
+                  {offer.propertyName || (offer.propertyId && offer.propertyId !== 'all' ? (properties.find(p => String(p.id) === String(offer.propertyId))?.name || 'Selected Property') : 'All Properties')}
+                </span>
+                {offer.discountPercent && (
+                  <span style={{ padding: '4px 10px', backgroundColor: '#FEF3C7', color: '#B45309', borderRadius: 20, fontSize: '0.75rem', fontWeight: 700 }}>
+                    {offer.discountPercent}% OFF
+                  </span>
+                )}
+              </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <span style={{ color: '#6B7280', fontSize: '0.85rem' }}>Expires in {offer.expires}</span>
+                <span style={{ color: '#6B7280', fontSize: '0.85rem' }}>
+                  {offer.endDate ? `Valid until ${offer.endDate}` : `Expires: ${offer.expires || 'No Expiry'}`}
+                </span>
                 <button onClick={() => handleRemoveOffer(offer.id)} style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', display: 'flex' }} title="Delete Offer">
                   <Trash2 size={16} />
                 </button>
@@ -4215,14 +4246,49 @@ function OffersView() {
                 <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500 }}>Description</label>
                 <textarea value={offerForm.description} onChange={e => setOfferForm({...offerForm, description: e.target.value})} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', minHeight: 80 }} placeholder="Briefly describe the offer..."></textarea>
               </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
+                <div>
+                  <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500 }}>Applicable Property</label>
+                  <select
+                    value={offerForm.propertyId}
+                    onChange={e => setOfferForm({ ...offerForm, propertyId: e.target.value })}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', backgroundColor: 'white' }}
+                  >
+                    <option value="all">All Properties</option>
+                    {properties.map(p => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500 }}>Discount (%)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={offerForm.discountPercent}
+                    onChange={e => setOfferForm({ ...offerForm, discountPercent: e.target.value })}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB' }}
+                    placeholder="e.g. 20"
+                    required
+                  />
+                </div>
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 32 }}>
                 <div>
                   <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500 }}>Promo Code</label>
                   <input type="text" value={offerForm.code} onChange={e => setOfferForm({...offerForm, code: e.target.value})} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', textTransform: 'uppercase' }} placeholder="e.g. WINTER20" required />
                 </div>
                 <div>
-                  <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500 }}>Expires In</label>
-                  <input type="text" value={offerForm.expires} onChange={e => setOfferForm({...offerForm, expires: e.target.value})} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB' }} placeholder="e.g. 14 days" required />
+                  <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500 }}>End Date</label>
+                  <input
+                    type="date"
+                    value={offerForm.endDate}
+                    min={new Date().toISOString().split('T')[0]}
+                    onChange={e => setOfferForm({...offerForm, endDate: e.target.value})}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB' }}
+                    required
+                  />
                 </div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
