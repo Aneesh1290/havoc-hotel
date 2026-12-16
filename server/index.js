@@ -366,7 +366,7 @@ app.post('/api/rooms', (req, res) => {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const imagesStr = JSON.stringify(images || []);
-    stmt.run(id, propertyId, name, type, pricePerNight, capacity, totalUnits, imagesStr, Number(discountPercent) || 0, Number(extraBedPrice) || 500);
+    stmt.run(id, propertyId, name, type, pricePerNight, capacity, totalUnits, imagesStr, Number(discountPercent) || 0, Number(extraBedPrice) || 300);
     res.json({ success: true, id });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -382,7 +382,7 @@ app.put('/api/rooms/:id', (req, res) => {
       WHERE id = ?
     `);
     const imagesStr = JSON.stringify(images || []);
-    stmt.run(name, type, pricePerNight, capacity, totalUnits, imagesStr, Number(discountPercent) || 0, Number(extraBedPrice) || 500, req.params.id);
+    stmt.run(name, type, pricePerNight, capacity, totalUnits, imagesStr, Number(discountPercent) || 0, Number(extraBedPrice) || 300, req.params.id);
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });

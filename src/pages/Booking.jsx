@@ -81,7 +81,7 @@ export default function Booking() {
 
   const [selectedRooms, setSelectedRooms] = useState({});
   const [extraBeds, setExtraBeds] = useState({});
-  const EXTRA_BED_PRICE = 500;
+  const EXTRA_BED_PRICE = 300;
   const totalSelectedCount = Object.values(selectedRooms).reduce((a, b) => a + b, 0);
   
   // Auth & Guest Account requirement states

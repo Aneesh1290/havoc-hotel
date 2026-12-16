@@ -2675,6 +2675,8 @@ function RoomsView({ properties, rooms, addRoomType, removeRoomType, updateRoomT
         name: src.name,
         type: src.type,
         pricePerNight: src.pricePerNight,
+        discountPercent: src.discountPercent ?? 20,
+        extraBedPrice: src.extraBedPrice ?? 300,
         capacity: src.capacity,
         totalUnits: src.totalUnits,
         images: src.images || [],
@@ -2692,6 +2694,8 @@ function RoomsView({ properties, rooms, addRoomType, removeRoomType, updateRoomT
           name: r.name,
           type: r.type,
           pricePerNight: r.pricePerNight,
+          discountPercent: r.discountPercent ?? 20,
+          extraBedPrice: r.extraBedPrice ?? 300,
           capacity: r.capacity,
           totalUnits: r.totalUnits,
           images: r.images || [],
@@ -2707,7 +2711,7 @@ function RoomsView({ properties, rooms, addRoomType, removeRoomType, updateRoomT
 
   const handleOpenAdd = (propId) => {
     setSelectedPropertyId(propId);
-    setRoomForm({ id: '', name: '', type: 'Standard', pricePerNight: 0, capacity: 2, totalUnits: 1, images: [] });
+    setRoomForm({ id: '', name: '', type: 'Standard', pricePerNight: 0, discountPercent: 20, extraBedPrice: 300, capacity: 2, totalUnits: 1, images: [] });
     setIsEditing(false);
     setShowAddModal(true);
   };
