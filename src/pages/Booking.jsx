@@ -844,22 +844,33 @@ export default function Booking() {
                     const room = propertyRooms.find(r => r.id === roomId);
                     if (!room) return null;
                     const itemTotal = getEffectivePrice(room) * count * nights;
+                    const hasExtraBed = !!extraBeds[roomId];
+                    const bedPrice = Number(room.extraBedPrice) || EXTRA_BED_PRICE;
+                    const bedTotal = hasExtraBed ? count * bedPrice * nights : 0;
                     return (
-                      <div key={roomId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontWeight: 700, fontSize: '0.98rem', color: '#102641', lineHeight: 1.3 }}>
-                            {room.name} {count > 1 ? `(${count} Rooms)` : ''}
+                      <div key={roomId} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontWeight: 700, fontSize: '0.98rem', color: '#102641', lineHeight: 1.3 }}>
+                              {room.name} {count > 1 ? `(${count} Rooms)` : ''}
+                            </div>
+                            <div style={{ fontSize: '0.82rem', color: '#6B7280', marginTop: 4 }}>
+                              {format(checkIn, 'MMM dd')} - {format(checkOut, 'MMM dd')} ({nights} Night{nights > 1 ? 's' : ''})
+                            </div>
+                            <div style={{ fontSize: '0.78rem', color: '#0369A1', marginTop: 2, fontWeight: 500 }}>
+                              Slot: 24-hr check-in guaranteed
+                            </div>
                           </div>
-                          <div style={{ fontSize: '0.82rem', color: '#6B7280', marginTop: 4 }}>
-                            {format(checkIn, 'MMM dd')} - {format(checkOut, 'MMM dd')} ({nights} Night{nights > 1 ? 's' : ''})
-                          </div>
-                          <div style={{ fontSize: '0.78rem', color: '#0369A1', marginTop: 2, fontWeight: 500 }}>
-                            Slot: 24-hr check-in guaranteed
+                          <div style={{ fontWeight: 700, fontSize: '1.05rem', color: '#102641', whiteSpace: 'nowrap', paddingTop: 2 }}>
+                            ₹{itemTotal.toLocaleString()}
                           </div>
                         </div>
-                        <div style={{ fontWeight: 700, fontSize: '1.05rem', color: '#102641', whiteSpace: 'nowrap', paddingTop: 2 }}>
-                          ₹{itemTotal.toLocaleString()}
-                        </div>
+                        {hasExtraBed && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem', color: '#1E40AF', backgroundColor: '#EFF6FF', padding: '6px 10px', borderRadius: 6, border: '1px solid #DBEAFE' }}>
+                            <span>+ Extra Bed ({count} × ₹{bedPrice.toLocaleString()} × {nights} Night{nights > 1 ? 's' : ''})</span>
+                            <span style={{ fontWeight: 700 }}>₹{bedTotal.toLocaleString()}</span>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
