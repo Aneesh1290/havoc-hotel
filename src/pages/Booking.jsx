@@ -22,6 +22,11 @@ export default function Booking() {
   const [durationFilter, setDurationFilter] = useState('all'); // 'all' | '24h' | '12h'
   const [acFilter, setAcFilter] = useState('all'); // 'all' | 'ac' | 'non-ac'
 
+  // Initialize state from router state or defaults
+  const [checkIn, setCheckIn] = useState(location.state?.checkIn ? parseISO(location.state.checkIn) : new Date());
+  const [checkOut, setCheckOut] = useState(location.state?.checkOut ? parseISO(location.state.checkOut) : new Date(Date.now() + 86400000));
+  const [guests, setGuests] = useState(location.state?.guests || { adults: 2, children: 0, rooms: 1 });
+
   // Filtered rooms based on user selection
   const maxPropertyCapacity = Math.max(...propertyRooms.map(r => Number(r.capacity) || 1), 1);
   const adultsPerRoom = Math.ceil((guests.adults || 1) / (guests.rooms || 1));
@@ -56,11 +61,6 @@ export default function Booking() {
 
     return true;
   });
-
-  // Initialize state from router state or defaults
-  const [checkIn, setCheckIn] = useState(location.state?.checkIn ? parseISO(location.state.checkIn) : new Date());
-  const [checkOut, setCheckOut] = useState(location.state?.checkOut ? parseISO(location.state.checkOut) : new Date(Date.now() + 86400000));
-  const [guests, setGuests] = useState(location.state?.guests || { adults: 2, children: 0, rooms: 1 });
 
   // Temporary state for the search bar inputs
   const [inputCheckIn, setInputCheckIn] = useState(checkIn);
