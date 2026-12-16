@@ -23,7 +23,16 @@ export default function Booking() {
   const [acFilter, setAcFilter] = useState('all'); // 'all' | 'ac' | 'non-ac'
 
   // Filtered rooms based on user selection
+  const maxPropertyCapacity = Math.max(...propertyRooms.map(r => Number(r.capacity) || 1), 1);
+  const adultsPerRoom = Math.ceil((guests.adults || 1) / (guests.rooms || 1));
+
   const filteredPropertyRooms = propertyRooms.filter(room => {
+    const cap = Number(room.capacity) || 1;
+    if (cap < adultsPerRoom) {
+      const canUseExtraBed = cap >= 2 && cap === maxPropertyCapacity && cap + 1 === adultsPerRoom;
+      if (!canUseExtraBed) return false;
+    }
+
     const nameLower = (room.name || '').toLowerCase();
 
     // Duration check
@@ -71,6 +80,8 @@ export default function Booking() {
   };
 
   const [selectedRooms, setSelectedRooms] = useState({});
+  const [extraBeds, setExtraBeds] = useState({});
+  const EXTRA_BED_PRICE = 500;
   const totalSelectedCount = Object.values(selectedRooms).reduce((a, b) => a + b, 0);
   
   // Auth & Guest Account requirement states
@@ -372,13 +383,20 @@ export default function Booking() {
   }
 
   const nights = differenceInDays(checkOut, checkIn) || 1;
-  const subtotal = propertyRooms.reduce((sum, r) => sum + (selectedRooms[r.id] || 0) * r.pricePerNight * nights, 0);
+  const subtotal = propertyRooms.reduce((sum, r) => {
+    const count = selectedRooms[r.id] || 0;
+    const bedFee = extraBeds[r.id] ? count * EXTRA_BED_PRICE * nights : 0;
+    return sum + count * r.pricePerNight * nights + bedFee;
+  }, 0);
   const discountAmount = Math.round(subtotal * couponDiscount);
   const discountedSubtotal = Math.max(0, subtotal - discountAmount);
   const taxes = Math.round(discountedSubtotal * (taxRate / 100));
   const totalPrice = discountedSubtotal + taxes;
 
-  const totalSelectedCapacity = propertyRooms.reduce((sum, r) => sum + (selectedRooms[r.id] || 0) * r.capacity, 0);
+  const totalSelectedCapacity = propertyRooms.reduce((sum, r) => {
+    const count = selectedRooms[r.id] || 0;
+    return sum + count * (r.capacity + (extraBeds[r.id] ? 1 : 0));
+  }, 0);
   const canContinue = totalSelectedCount > 0 && 
                       totalSelectedCount === parseInt(guests.rooms) && 
                       totalSelectedCapacity >= parseInt(guests.adults);
@@ -1383,6 +1401,17 @@ export default function Booking() {
                         )}
                         <div style={{ fontSize: '1.25rem', fontWeight: 700, color: '#10B981' }}>₹{room.pricePerNight.toLocaleString()}</div>
                         <div style={{ fontSize: '0.8rem', color: '#6B7280' }}>per night</div>
+                        {(Number(room.capacity) || 1) < adultsPerRoom && (
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 8, fontSize: '0.82rem', fontWeight: 600, color: '#1E40AF', backgroundColor: '#EFF6FF', padding: '4px 10px', borderRadius: 6, cursor: 'pointer', border: '1px solid #BFDBFE' }}>
+                            <input
+                              type="checkbox"
+                              checked={!!extraBeds[room.id]}
+                              onChange={e => setExtraBeds(prev => ({ ...prev, [room.id]: e.target.checked }))}
+                              style={{ accentColor: '#2563EB', cursor: 'pointer' }}
+                            />
+                            Add Extra Bed (+₹{EXTRA_BED_PRICE}/night)
+                          </label>
+                        )}
                       </div>
                       
                       {isSoldOut ? (
