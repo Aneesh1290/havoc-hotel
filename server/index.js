@@ -359,14 +359,14 @@ app.get('/api/rooms', (req, res) => {
 });
 
 app.post('/api/rooms', (req, res) => {
-  const { id, propertyId, name, type, pricePerNight, capacity, totalUnits, images } = req.body;
+  const { id, propertyId, name, type, pricePerNight, capacity, totalUnits, images, discountPercent, extraBedPrice } = req.body;
   try {
     const stmt = db.prepare(`
-      INSERT INTO room_types (id, propertyId, name, type, pricePerNight, capacity, totalUnits, images) 
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO room_types (id, propertyId, name, type, pricePerNight, capacity, totalUnits, images, discountPercent, extraBedPrice) 
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const imagesStr = JSON.stringify(images || []);
-    stmt.run(id, propertyId, name, type, pricePerNight, capacity, totalUnits, imagesStr);
+    stmt.run(id, propertyId, name, type, pricePerNight, capacity, totalUnits, imagesStr, Number(discountPercent) || 0, Number(extraBedPrice) || 500);
     res.json({ success: true, id });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -374,15 +374,15 @@ app.post('/api/rooms', (req, res) => {
 });
 
 app.put('/api/rooms/:id', (req, res) => {
-  const { name, type, pricePerNight, capacity, totalUnits, images } = req.body;
+  const { name, type, pricePerNight, capacity, totalUnits, images, discountPercent, extraBedPrice } = req.body;
   try {
     const stmt = db.prepare(`
       UPDATE room_types 
-      SET name = ?, type = ?, pricePerNight = ?, capacity = ?, totalUnits = ?, images = ?
+      SET name = ?, type = ?, pricePerNight = ?, capacity = ?, totalUnits = ?, images = ?, discountPercent = ?, extraBedPrice = ?
       WHERE id = ?
     `);
     const imagesStr = JSON.stringify(images || []);
-    stmt.run(name, type, pricePerNight, capacity, totalUnits, imagesStr, req.params.id);
+    stmt.run(name, type, pricePerNight, capacity, totalUnits, imagesStr, Number(discountPercent) || 0, Number(extraBedPrice) || 500, req.params.id);
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
