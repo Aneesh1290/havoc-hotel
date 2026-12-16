@@ -2765,6 +2765,7 @@ function RoomsView({ properties, rooms, addRoomType, removeRoomType, updateRoomT
       propertyId: selectedPropertyId,
       pricePerNight: parseInt(roomForm.pricePerNight) || 0,
       discountPercent: Math.min(90, Math.max(0, parseInt(roomForm.discountPercent) || 0)),
+      extraBedPrice: parseInt(roomForm.extraBedPrice) || 500,
       capacity: parseInt(roomForm.capacity) || 1,
       totalUnits: parseInt(roomForm.totalUnits) || 1
     };
@@ -2908,6 +2909,10 @@ function RoomsView({ properties, rooms, addRoomType, removeRoomType, updateRoomT
                 <div>
                   <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500 }}>Discount (%)</label>
                   <input type="number" min="0" max="90" value={roomForm.discountPercent || ''} onChange={e => setRoomForm({...roomForm, discountPercent: e.target.value})} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB' }} placeholder="0" />
+                </div>
+                <div>
+                  <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500 }}>Extra Bed (₹)</label>
+                  <input type="number" min="0" value={roomForm.extraBedPrice ?? 500} onChange={e => setRoomForm({...roomForm, extraBedPrice: e.target.value})} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB' }} placeholder="500" />
                 </div>
                 <div>
                   <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500 }}>Capacity</label>

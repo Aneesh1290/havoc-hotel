@@ -385,7 +385,8 @@ export default function Booking() {
   const nights = differenceInDays(checkOut, checkIn) || 1;
   const subtotal = propertyRooms.reduce((sum, r) => {
     const count = selectedRooms[r.id] || 0;
-    const bedFee = extraBeds[r.id] ? count * EXTRA_BED_PRICE * nights : 0;
+    const bedPrice = Number(r.extraBedPrice) || EXTRA_BED_PRICE;
+    const bedFee = extraBeds[r.id] ? count * bedPrice * nights : 0;
     return sum + count * r.pricePerNight * nights + bedFee;
   }, 0);
   const discountAmount = Math.round(subtotal * couponDiscount);
@@ -1409,7 +1410,7 @@ export default function Booking() {
                               onChange={e => setExtraBeds(prev => ({ ...prev, [room.id]: e.target.checked }))}
                               style={{ accentColor: '#2563EB', cursor: 'pointer' }}
                             />
-                            Add Extra Bed (+₹{EXTRA_BED_PRICE}/night)
+                            Add Extra Bed (+₹{(Number(room.extraBedPrice) || EXTRA_BED_PRICE).toLocaleString()}/night)
                           </label>
                         )}
                       </div>

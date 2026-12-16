@@ -266,6 +266,7 @@ try { db.exec("ALTER TABLE offers ADD COLUMN propertyId TEXT DEFAULT 'all'"); } 
 try { db.exec("ALTER TABLE offers ADD COLUMN propertyName TEXT DEFAULT 'All Properties'"); } catch (e) {}
 try { db.exec("ALTER TABLE offers ADD COLUMN discountPercent REAL DEFAULT 10"); } catch (e) {}
 try { db.exec("ALTER TABLE room_types ADD COLUMN discountPercent REAL DEFAULT 0"); } catch (e) {}
+try { db.exec("ALTER TABLE room_types ADD COLUMN extraBedPrice REAL DEFAULT 500"); } catch (e) {}
 
 try {
   db.exec("ALTER TABLE bookings ADD COLUMN children INTEGER DEFAULT 0");
