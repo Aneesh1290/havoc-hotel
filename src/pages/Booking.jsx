@@ -1382,7 +1382,9 @@ export default function Booking() {
                       {guests.rooms < Math.ceil(guests.adults / room.capacity) && (
                         <div className="booking-suggestion-banner" style={{ backgroundColor: '#FFFBEB', padding: '8px 12px', borderRadius: 8, marginBottom: 16, border: '1px solid #FDE68A', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                           <span style={{ fontSize: '0.8rem', color: '#92400E', fontWeight: 500 }}>
-                            Need {Math.ceil(guests.adults / room.capacity)} rooms for {guests.adults} guests
+                            { (Number(room.capacity) || 1) + 1 === adultsPerRoom
+                              ? `Suggestion: Need ${Math.ceil(guests.adults / room.capacity)} rooms for ${guests.adults} guests, or add an Extra Bed (+₹${(Number(room.extraBedPrice) || EXTRA_BED_PRICE).toLocaleString()}/night) below for ${guests.adults} guests in 1 room.`
+                              : `Suggestion: Need ${Math.ceil(guests.adults / room.capacity)} rooms for ${guests.adults} guests` }
                           </span>
                           {availableUnits >= Math.ceil(guests.adults / room.capacity) && (
                             <button
