@@ -1210,13 +1210,35 @@ app.get('/api/offers', (req, res) => {
 });
 
 app.post('/api/offers', (req, res) => {
-  const { id, title, description, code, status, expires } = req.body;
+  const { id, title, description, code, status, expires, endDate, propertyId, propertyName, discountPercent } = req.body;
   try {
     const stmt = db.prepare(`
-      INSERT INTO offers (id, title, description, code, status, expires)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO offers (id, title, description, code, status, expires, endDate, propertyId, propertyName, discountPercent)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    stmt.run(id || Date.now(), title, description, code, status || 'Active', expires || '30 days');
+    stmt.run(
+      id || Date.now(),
+      title,
+      description,
+      code,
+      status || 'Active',
+      expires || endDate || 'No Expiry',
+      endDate || null,
+      propertyId || 'all',
+      propertyName || 'All Properties',
+      Number(discountPercent) || 10
+    );
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.patch('/api/offers/:id/status', (req, res) => {
+  const { status } = req.body;
+  try {
+    const stmt = db.prepare('UPDATE offers SET status = ? WHERE id = ?');
+    stmt.run(status === 'Disabled' ? 'Disabled' : 'Active', req.params.id);
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });

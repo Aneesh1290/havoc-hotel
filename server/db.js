@@ -96,7 +96,11 @@ db.exec(`
     description TEXT,
     code TEXT NOT NULL,
     status TEXT DEFAULT 'Active',
-    expires TEXT
+    expires TEXT,
+    endDate TEXT,
+    propertyId TEXT DEFAULT 'all',
+    propertyName TEXT DEFAULT 'All Properties',
+    discountPercent REAL DEFAULT 10
   );
 
   CREATE TABLE IF NOT EXISTS settings (
@@ -256,6 +260,12 @@ try {
 try {
   db.exec("ALTER TABLE bookings ADD COLUMN adults INTEGER DEFAULT 1");
 } catch (e) {}
+
+try { db.exec("ALTER TABLE offers ADD COLUMN endDate TEXT"); } catch (e) {}
+try { db.exec("ALTER TABLE offers ADD COLUMN propertyId TEXT DEFAULT 'all'"); } catch (e) {}
+try { db.exec("ALTER TABLE offers ADD COLUMN propertyName TEXT DEFAULT 'All Properties'"); } catch (e) {}
+try { db.exec("ALTER TABLE offers ADD COLUMN discountPercent REAL DEFAULT 10"); } catch (e) {}
+try { db.exec("ALTER TABLE room_types ADD COLUMN discountPercent REAL DEFAULT 0"); } catch (e) {}
 
 try {
   db.exec("ALTER TABLE bookings ADD COLUMN children INTEGER DEFAULT 0");

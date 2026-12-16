@@ -181,19 +181,9 @@ export default function Booking() {
       return;
     }
 
-    if (code === 'SABHARWAL10' || code === 'WELCOME10') {
-      setCouponApplied(true);
-      setCouponDiscount(0.10);
-      setCouponMessage('Coupon applied! 10% discount added.');
-    } else if (code === 'FESTIVE15') {
-      setCouponApplied(true);
-      setCouponDiscount(0.15);
-      setCouponMessage('Festive offer applied! 15% discount added.');
-    } else {
-      setCouponApplied(false);
-      setCouponDiscount(0);
-      setCouponMessage('Invalid or expired coupon code.');
-    }
+    setCouponApplied(false);
+    setCouponDiscount(0);
+    setCouponMessage('Invalid or expired coupon code.');
   };
 
   const handleRegisterFromBooking = async (e) => {
@@ -762,9 +752,6 @@ export default function Booking() {
                       <div style={{ flex: 1 }}>
                         <div style={{ fontWeight: 700, fontSize: '0.98rem', color: '#102641' }}>
                           Pay Online (Cards, UPI, Netbanking)
-                        </div>
-                        <div style={{ fontSize: '0.82rem', color: '#6B7280', marginTop: 2 }}>
-                          Pay securely via ICICI & Razorpay Payment Gateway
                         </div>
                       </div>
                     </div>
@@ -1384,6 +1371,16 @@ export default function Booking() {
                     
                     <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                       <div>
+                        {Number(room.discountPercent) > 0 && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                            <span style={{ fontSize: '0.85rem', color: '#9CA3AF', textDecoration: 'line-through' }}>
+                              ₹{Math.round(room.pricePerNight / (1 - Number(room.discountPercent) / 100)).toLocaleString()}
+                            </span>
+                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#059669', backgroundColor: '#ECFDF5', padding: '2px 6px', borderRadius: 4 }}>
+                              {room.discountPercent}% OFF
+                            </span>
+                          </div>
+                        )}
                         <div style={{ fontSize: '1.25rem', fontWeight: 700, color: '#10B981' }}>₹{room.pricePerNight.toLocaleString()}</div>
                         <div style={{ fontSize: '0.8rem', color: '#6B7280' }}>per night</div>
                       </div>

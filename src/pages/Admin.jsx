@@ -2764,6 +2764,7 @@ function RoomsView({ properties, rooms, addRoomType, removeRoomType, updateRoomT
       ...roomForm,
       propertyId: selectedPropertyId,
       pricePerNight: parseInt(roomForm.pricePerNight) || 0,
+      discountPercent: Math.min(90, Math.max(0, parseInt(roomForm.discountPercent) || 0)),
       capacity: parseInt(roomForm.capacity) || 1,
       totalUnits: parseInt(roomForm.totalUnits) || 1
     };
@@ -2899,10 +2900,14 @@ function RoomsView({ properties, rooms, addRoomType, removeRoomType, updateRoomT
                   <option>Villa</option>
                 </select>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 32 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 16, marginBottom: 32 }}>
                 <div>
                   <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500 }}>Price (₹)</label>
                   <input type="number" min="0" value={roomForm.pricePerNight} onChange={e => setRoomForm({...roomForm, pricePerNight: e.target.value})} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB' }} required />
+                </div>
+                <div>
+                  <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500 }}>Discount (%)</label>
+                  <input type="number" min="0" max="90" value={roomForm.discountPercent || ''} onChange={e => setRoomForm({...roomForm, discountPercent: e.target.value})} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB' }} placeholder="0" />
                 </div>
                 <div>
                   <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 500 }}>Capacity</label>
@@ -4129,7 +4134,7 @@ function ReportsView({ bookings, properties, rooms = [], inventoryAlerts = [] })
 }
 
 function OffersView() {
-  const { offers, addOffer, removeOffer, offersEnabled, toggleOffers, properties = [] } = useHotels();
+  const { offers, addOffer, removeOffer, toggleOfferStatus, offersEnabled, toggleOffers, properties = [] } = useHotels();
   const [showModal, setShowModal] = useState(false);
   const [offerForm, setOfferForm] = useState({
     title: '',
@@ -4197,7 +4202,14 @@ function OffersView() {
           <div key={offer.id} style={{ backgroundColor: 'white', padding: 24, borderRadius: 16, border: '1px solid #E5E7EB', position: 'relative' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16, gap: 8, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ padding: '4px 12px', backgroundColor: '#ECFDF5', color: '#10B981', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600 }}>{offer.status}</span>
+                <span style={{
+                  padding: '4px 12px',
+                  backgroundColor: offer.status === 'Disabled' ? '#F3F4F6' : '#ECFDF5',
+                  color: offer.status === 'Disabled' ? '#6B7280' : '#10B981',
+                  borderRadius: 20,
+                  fontSize: '0.75rem',
+                  fontWeight: 600
+                }}>{offer.status || 'Active'}</span>
                 <span style={{ padding: '4px 10px', backgroundColor: '#EFF6FF', color: '#1D4ED8', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600 }}>
                   {offer.propertyName || (offer.propertyId && offer.propertyId !== 'all' ? (properties.find(p => String(p.id) === String(offer.propertyId))?.name || 'Selected Property') : 'All Properties')}
                 </span>
@@ -4207,10 +4219,25 @@ function OffersView() {
                   </span>
                 )}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ color: '#6B7280', fontSize: '0.85rem' }}>
                   {offer.endDate ? `Valid until ${offer.endDate}` : `Expires: ${offer.expires || 'No Expiry'}`}
                 </span>
+                <button
+                  onClick={() => toggleOfferStatus(offer.id, offer.status === 'Disabled' ? 'Active' : 'Disabled')}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 6,
+                    border: '1px solid #D1D5DB',
+                    backgroundColor: offer.status === 'Disabled' ? '#ECFDF5' : '#FEF2F2',
+                    color: offer.status === 'Disabled' ? '#059669' : '#DC2626',
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {offer.status === 'Disabled' ? 'Enable' : 'Disable'}
+                </button>
                 <button onClick={() => handleRemoveOffer(offer.id)} style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', display: 'flex' }} title="Delete Offer">
                   <Trash2 size={16} />
                 </button>

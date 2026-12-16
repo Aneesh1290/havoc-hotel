@@ -144,6 +144,23 @@ export const HotelProvider = ({ children }) => {
     }
   };
 
+  const toggleOfferStatus = async (id, nextStatus) => {
+    setOffers(prev => {
+      const updated = prev.map(o => o.id === id ? { ...o, status: nextStatus } : o);
+      localStorage.setItem('hotelOffers', JSON.stringify(updated));
+      return updated;
+    });
+    try {
+      await fetch(`${API_URL}/offers/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus })
+      });
+    } catch (err) {
+      console.error("Failed to update offer status:", err);
+    }
+  };
+
   const [inventoryAlerts, setInventoryAlerts] = useState([
     { item: 'Towels (Large)', category: 'Housekeeping', stock: 12, status: 'Low Stock', color: '#EF4444', bg: '#FEF2F2' },
     { item: 'Toiletries Kit', category: 'Amenities', stock: 8, status: 'Low Stock', color: '#EF4444', bg: '#FEF2F2' },
@@ -342,7 +359,7 @@ export const HotelProvider = ({ children }) => {
       rooms, addRoomType, removeRoomType, updateRoomType,
       inventoryAlerts, setInventoryAlerts,
       taxRate, updateTaxRate,
-      offersEnabled, toggleOffers, offers, addOffer, removeOffer,
+      offersEnabled, toggleOffers, offers, addOffer, removeOffer, toggleOfferStatus,
       bookingPolicies, updateBookingPolicies,
       paymentSettings, updatePaymentSettings,
       loading
