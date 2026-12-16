@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useLocation, useNavigate, Link } from 'react-router-dom';
 import { useHotels } from '../context/HotelContext';
 import { Calendar as CalendarIcon, Users, ArrowLeft, CheckCircle, X, Plus, Minus, Lock, User, Eye, EyeOff, AlertCircle, Clock, Wind, Flame, Sparkles, CreditCard, ShieldCheck, Tag, Info, Building } from 'lucide-react';
-import { format, parseISO, differenceInDays, areIntervalsOverlapping, isSameDay } from 'date-fns';
+import { format, parseISO, differenceInCalendarDays, areIntervalsOverlapping, isSameDay } from 'date-fns';
 import Footer from '../components/Footer';
 import BanquetBooking from '../components/BanquetBooking';
 
@@ -387,7 +387,7 @@ export default function Booking() {
     return <BanquetBooking property={property} />;
   }
 
-  const nights = differenceInDays(checkOut, checkIn) || 1;
+  const nights = Math.max(1, differenceInCalendarDays(checkOut, checkIn));
   const subtotal = propertyRooms.reduce((sum, r) => {
     const count = selectedRooms[r.id] || 0;
     const bedPrice = Number(r.extraBedPrice) || EXTRA_BED_PRICE;
