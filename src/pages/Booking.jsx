@@ -82,6 +82,11 @@ export default function Booking() {
   const [selectedRooms, setSelectedRooms] = useState({});
   const [extraBeds, setExtraBeds] = useState({});
   const EXTRA_BED_PRICE = 300;
+  const getEffectivePrice = (room) => {
+    const base = Number(room.pricePerNight) || 0;
+    const disc = Number(room.discountPercent) || 0;
+    return disc > 0 ? Math.round(base * (1 - disc / 100)) : base;
+  };
   const totalSelectedCount = Object.values(selectedRooms).reduce((a, b) => a + b, 0);
   
   // Auth & Guest Account requirement states
@@ -387,7 +392,7 @@ export default function Booking() {
     const count = selectedRooms[r.id] || 0;
     const bedPrice = Number(r.extraBedPrice) || EXTRA_BED_PRICE;
     const bedFee = extraBeds[r.id] ? count * bedPrice * nights : 0;
-    return sum + count * r.pricePerNight * nights + bedFee;
+    return sum + count * getEffectivePrice(r) * nights + bedFee;
   }, 0);
   const discountAmount = Math.round(subtotal * couponDiscount);
   const discountedSubtotal = Math.max(0, subtotal - discountAmount);
@@ -493,7 +498,7 @@ export default function Booking() {
     Object.entries(selectedRooms).forEach(([roomId, count]) => {
       if (count > 0) {
         const room = propertyRooms.find(r => r.id === roomId);
-        summaryRooms.push({ name: room.name, count, price: room.pricePerNight, image: room.images?.[0] });
+        summaryRooms.push({ name: room.name, count, price: getEffectivePrice(room), image: room.images?.[0] });
         addBooking({
           name: formData.name,
           email: formData.email,
@@ -502,7 +507,7 @@ export default function Booking() {
           hotelName: property.name,
           checkIn: checkIn.toISOString(),
           checkOut: checkOut.toISOString(),
-          amount: Math.round(room.pricePerNight * nights * count * (1 + taxRate / 100) * (1 - couponDiscount)),
+          amount: Math.round(getEffectivePrice(room) * nights * count * (1 + taxRate / 100) * (1 - couponDiscount)),
           status: 'Confirmed (Pay at Desk)',
           paymentMethod: 'Pay at Desk',
           rooms: count,
@@ -838,7 +843,7 @@ export default function Booking() {
                     if (count <= 0) return null;
                     const room = propertyRooms.find(r => r.id === roomId);
                     if (!room) return null;
-                    const itemTotal = room.pricePerNight * count * nights;
+                    const itemTotal = getEffectivePrice(room) * count * nights;
                     return (
                       <div key={roomId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
@@ -1393,14 +1398,14 @@ export default function Booking() {
                         {Number(room.discountPercent) > 0 && (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
                             <span style={{ fontSize: '0.85rem', color: '#9CA3AF', textDecoration: 'line-through' }}>
-                              ₹{Math.round(room.pricePerNight / (1 - Number(room.discountPercent) / 100)).toLocaleString()}
+                              ₹{room.pricePerNight.toLocaleString()}
                             </span>
                             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#059669', backgroundColor: '#ECFDF5', padding: '2px 6px', borderRadius: 4 }}>
                               {room.discountPercent}% OFF
                             </span>
                           </div>
                         )}
-                        <div style={{ fontSize: '1.25rem', fontWeight: 700, color: '#10B981' }}>₹{room.pricePerNight.toLocaleString()}</div>
+                        <div style={{ fontSize: '1.25rem', fontWeight: 700, color: '#10B981' }}>₹{getEffectivePrice(room).toLocaleString()}</div>
                         <div style={{ fontSize: '0.8rem', color: '#6B7280' }}>per night</div>
                         {(Number(room.capacity) || 1) < adultsPerRoom && (
                           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 8, fontSize: '0.82rem', fontWeight: 600, color: '#1E40AF', backgroundColor: '#EFF6FF', padding: '4px 10px', borderRadius: 6, cursor: 'pointer', border: '1px solid #BFDBFE' }}>
@@ -1495,8 +1500,8 @@ export default function Booking() {
                       <div key={roomId} style={{ backgroundColor: 'rgba(255,255,255,0.5)', padding: 12, borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
                         <div style={{ fontWeight: 600, color: '#111827', fontSize: '1rem' }}>{room.name}</div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', color: '#4B5563' }}>
-                          <span>{qty} room{qty > 1 ? 's' : ''} × ₹{room.pricePerNight.toLocaleString()}</span>
-                          <span style={{ fontWeight: 500, color: '#111827' }}>₹{(room.pricePerNight * qty).toLocaleString()} / night</span>
+                          <span>{qty} room{qty > 1 ? 's' : ''} × ₹{getEffectivePrice(room).toLocaleString()}</span>
+                          <span style={{ fontWeight: 500, color: '#111827' }}>₹{(getEffectivePrice(room) * qty).toLocaleString()} / night</span>
                         </div>
                       </div>
                     );
