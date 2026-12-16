@@ -34,7 +34,7 @@ export default function Booking() {
   const filteredPropertyRooms = propertyRooms.filter(room => {
     const cap = Number(room.capacity) || 1;
     if (cap < adultsPerRoom) {
-      const canUseExtraBed = cap >= 2 && cap === maxPropertyCapacity && cap + 1 === adultsPerRoom;
+      const canUseExtraBed = cap >= 2 && cap + 2 >= adultsPerRoom;
       if (!canUseExtraBed) return false;
     }
 
@@ -390,8 +390,9 @@ export default function Booking() {
   const nights = Math.max(1, differenceInCalendarDays(checkOut, checkIn));
   const subtotal = propertyRooms.reduce((sum, r) => {
     const count = selectedRooms[r.id] || 0;
+    const bedCount = Number(extraBeds[r.id]) || 0;
     const bedPrice = Number(r.extraBedPrice) || EXTRA_BED_PRICE;
-    const bedFee = extraBeds[r.id] ? count * bedPrice * nights : 0;
+    const bedFee = bedCount > 0 ? count * bedCount * bedPrice * nights : 0;
     return sum + count * getEffectivePrice(r) * nights + bedFee;
   }, 0);
   const discountAmount = Math.round(subtotal * couponDiscount);
@@ -401,7 +402,8 @@ export default function Booking() {
 
   const totalSelectedCapacity = propertyRooms.reduce((sum, r) => {
     const count = selectedRooms[r.id] || 0;
-    return sum + count * (r.capacity + (extraBeds[r.id] ? 1 : 0));
+    const bedCount = Number(extraBeds[r.id]) || 0;
+    return sum + count * (r.capacity + bedCount);
   }, 0);
   const canContinue = totalSelectedCount > 0 && 
                       totalSelectedCount === parseInt(guests.rooms) && 
@@ -844,9 +846,9 @@ export default function Booking() {
                     const room = propertyRooms.find(r => r.id === roomId);
                     if (!room) return null;
                     const itemTotal = getEffectivePrice(room) * count * nights;
-                    const hasExtraBed = !!extraBeds[roomId];
+                    const bedCount = Number(extraBeds[roomId]) || 0;
                     const bedPrice = Number(room.extraBedPrice) || EXTRA_BED_PRICE;
-                    const bedTotal = hasExtraBed ? count * bedPrice * nights : 0;
+                    const bedTotal = bedCount > 0 ? count * bedCount * bedPrice * nights : 0;
                     return (
                       <div key={roomId} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
@@ -865,9 +867,9 @@ export default function Booking() {
                             ₹{itemTotal.toLocaleString()}
                           </div>
                         </div>
-                        {hasExtraBed && (
+                        {bedCount > 0 && (
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem', color: '#1E40AF', backgroundColor: '#EFF6FF', padding: '6px 10px', borderRadius: 6, border: '1px solid #DBEAFE' }}>
-                            <span>+ Extra Bed ({count} × ₹{bedPrice.toLocaleString()} × {nights} Night{nights > 1 ? 's' : ''})</span>
+                            <span>+ Extra Bed{bedCount > 1 ? 's' : ''} ({count * bedCount} × ₹{bedPrice.toLocaleString()} × {nights} Night{nights > 1 ? 's' : ''})</span>
                             <span style={{ fontWeight: 700 }}>₹{bedTotal.toLocaleString()}</span>
                           </div>
                         )}
@@ -1382,8 +1384,8 @@ export default function Booking() {
                       {guests.rooms < Math.ceil(guests.adults / room.capacity) && (
                         <div className="booking-suggestion-banner" style={{ backgroundColor: '#FFFBEB', padding: '8px 12px', borderRadius: 8, marginBottom: 16, border: '1px solid #FDE68A', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                           <span style={{ fontSize: '0.8rem', color: '#92400E', fontWeight: 500 }}>
-                            { (Number(room.capacity) || 1) + 1 === adultsPerRoom
-                              ? `Suggestion: Need ${Math.ceil(guests.adults / room.capacity)} rooms for ${guests.adults} guests, or add an Extra Bed (+₹${(Number(room.extraBedPrice) || EXTRA_BED_PRICE).toLocaleString()}/night) below for ${guests.adults} guests in 1 room.`
+                            { (Number(room.capacity) || 1) >= 2 && (Number(room.capacity) || 1) + 2 >= adultsPerRoom
+                              ? `Suggestion: Need ${Math.ceil(guests.adults / room.capacity)} rooms for ${guests.adults} guests, or add ${adultsPerRoom - (Number(room.capacity) || 1)} Extra Bed${adultsPerRoom - (Number(room.capacity) || 1) > 1 ? 's' : ''} (+₹${((Number(room.extraBedPrice) || EXTRA_BED_PRICE) * (adultsPerRoom - (Number(room.capacity) || 1))).toLocaleString()}/night) below.`
                               : `Suggestion: Need ${Math.ceil(guests.adults / room.capacity)} rooms for ${guests.adults} guests` }
                           </span>
                           {availableUnits >= Math.ceil(guests.adults / room.capacity) && (
@@ -1421,15 +1423,18 @@ export default function Booking() {
                         <div style={{ fontSize: '1.25rem', fontWeight: 700, color: '#10B981' }}>₹{getEffectivePrice(room).toLocaleString()}</div>
                         <div style={{ fontSize: '0.8rem', color: '#6B7280' }}>per night</div>
                         {(Number(room.capacity) || 1) < adultsPerRoom && (
-                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 8, fontSize: '0.82rem', fontWeight: 600, color: '#1E40AF', backgroundColor: '#EFF6FF', padding: '4px 10px', borderRadius: 6, cursor: 'pointer', border: '1px solid #BFDBFE' }}>
-                            <input
-                              type="checkbox"
-                              checked={!!extraBeds[room.id]}
-                              onChange={e => setExtraBeds(prev => ({ ...prev, [room.id]: e.target.checked }))}
-                              style={{ accentColor: '#2563EB', cursor: 'pointer' }}
-                            />
-                            Add Extra Bed (+₹{(Number(room.extraBedPrice) || EXTRA_BED_PRICE).toLocaleString()}/night)
-                          </label>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: '0.82rem', fontWeight: 600, color: '#1E40AF', backgroundColor: '#EFF6FF', padding: '5px 10px', borderRadius: 6, border: '1px solid #BFDBFE' }}>
+                            <span>Extra Beds (+₹{(Number(room.extraBedPrice) || EXTRA_BED_PRICE).toLocaleString()}/night):</span>
+                            <select
+                              value={Number(extraBeds[room.id]) || 0}
+                              onChange={e => setExtraBeds(prev => ({ ...prev, [room.id]: Number(e.target.value) }))}
+                              style={{ padding: '2px 6px', borderRadius: 4, border: '1px solid #93C5FD', backgroundColor: 'white', color: '#1E40AF', fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              <option value={0}>0</option>
+                              <option value={1}>1 Bed</option>
+                              <option value={2}>2 Beds</option>
+                            </select>
+                          </div>
                         )}
                       </div>
                       
