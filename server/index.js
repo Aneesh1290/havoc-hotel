@@ -1226,20 +1226,42 @@ app.post('/api/payment-links/:linkId/refund', async (req, res) => {
       const refundedAt = new Date().toISOString();
       const newStatus = amountToRefund >= link.amount ? 'Refunded' : 'Partially Refunded';
 
+      // Preserve original payment history: NEVER overwrite status ('Paid'), amount, txnId, paymentMode, or paidAt
       db.prepare(`
         UPDATE payment_links 
         SET refundStatus = ?, refundAmount = ?, refundTxnId = ?, refundedAt = ?
         WHERE id = ?
       `).run(newStatus, amountToRefund, refundResult.refundTxnId || refundTxnNo, refundedAt, link.id);
 
-      // If associated with a booking, reflect refund on the booking too
+      // If associated with a booking, record refund details while preserving original paid status & amount
       if (link.bookingId) {
         db.prepare(`
           UPDATE bookings 
-          SET status = ?, refundStatus = ?, refundAmount = ?, refundTxnId = ?, refundedAt = ?
+          SET refundStatus = ?, refundAmount = ?, refundTxnId = ?, refundedAt = ?
           WHERE id = ?
-        `).run(`Cancelled (${newStatus})`, newStatus, amountToRefund, refundResult.refundTxnId || refundTxnNo, refundedAt, link.bookingId);
+        `).run(newStatus, amountToRefund, refundResult.refundTxnId || refundTxnNo, refundedAt, link.bookingId);
       }
+
+      logGatewayAdvice({
+        merchantTxnNo: link.txnId || link.id,
+        gatewayTxnId: refundResult.refundTxnId || refundTxnNo,
+        amount: amountToRefund,
+        status: newStatus.toUpperCase(),
+        responseCode: '0000',
+        signatureValid: true,
+        callbackType: 'REFUND_PROCESSED',
+        rawPayload: {
+          type: 'payment_link_refund',
+          linkId: link.id,
+          bookingId: link.bookingId || null,
+          originalAmount: link.amount,
+          originalTxnId: link.txnId,
+          refundAmount: amountToRefund,
+          refundTxnId: refundResult.refundTxnId || refundTxnNo,
+          reason: reason || '',
+          refundedAt
+        }
+      });
 
       res.json({
         success: true,
@@ -1292,11 +1314,34 @@ app.post('/api/bookings/:bookingId/refund', async (req, res) => {
       const refundedAt = new Date().toISOString();
       const newStatus = amountToRefund >= booking.amount ? 'Refunded' : 'Partially Refunded';
 
+      // Preserve original payment history: NEVER overwrite status, amount, txnId, paymentMethod, or iciciOrderId
       db.prepare(`
         UPDATE bookings 
-        SET status = ?, refundStatus = ?, refundAmount = ?, refundTxnId = ?, refundedAt = ?
+        SET refundStatus = ?, refundAmount = ?, refundTxnId = ?, refundedAt = ?
         WHERE id = ?
-      `).run(`Cancelled (${newStatus})`, newStatus, amountToRefund, refundResult.refundTxnId || refundTxnNo, refundedAt, booking.id);
+      `).run(newStatus, amountToRefund, refundResult.refundTxnId || refundTxnNo, refundedAt, booking.id);
+
+      logGatewayAdvice({
+        merchantTxnNo: booking.iciciOrderId || booking.txnId || `BK_${booking.id}`,
+        gatewayTxnId: refundResult.refundTxnId || refundTxnNo,
+        amount: amountToRefund,
+        status: newStatus.toUpperCase(),
+        responseCode: '0000',
+        signatureValid: true,
+        callbackType: 'REFUND_PROCESSED',
+        rawPayload: {
+          type: 'booking_refund',
+          bookingId: booking.id,
+          originalAmount: booking.amount,
+          originalStatus: booking.status,
+          originalTxnId: booking.txnId,
+          originalPaymentMethod: booking.paymentMethod,
+          refundAmount: amountToRefund,
+          refundTxnId: refundResult.refundTxnId || refundTxnNo,
+          reason: reason || '',
+          refundedAt
+        }
+      });
 
       res.json({
         success: true,
@@ -1354,13 +1399,33 @@ app.post('/api/email/test', async (req, res) => {
   }
 });
 
+// Helper: determine if a booking is permanently locked (paid or refunded)
+function isProtectedBooking(booking) {
+  if (!booking) return false;
+  const status = String(booking.status || '').toLowerCase();
+  if (status.includes('paid') || status.includes('refund')) return true;
+  if (booking.refundStatus && String(booking.refundStatus).trim() !== '') return true;
+  if (booking.txnId && String(booking.txnId).trim() !== '') return true;
+  return false;
+}
+
 app.put('/api/bookings/:id', (req, res) => {
   const { checkIn, checkOut, status, amount, adults, children, notes } = req.body;
   try {
-    // Dynamic update
     const current = db.prepare('SELECT * FROM bookings WHERE id = ?').get(req.params.id);
     if (!current) {
       return res.status(404).json({ error: 'Booking not found' });
+    }
+
+    // Lock paid & refunded bookings against manual edits to payment/financial fields or status
+    if (isProtectedBooking(current)) {
+      const amountChanged = amount !== undefined && Number(amount) !== Number(current.amount);
+      const statusChanged = status !== undefined && String(status) !== String(current.status);
+      if (amountChanged || statusChanged) {
+        return res.status(403).json({
+          error: 'Paid and refunded bookings are permanently locked against manual edits to amount or status.'
+        });
+      }
     }
 
     const updatedCheckIn = checkIn !== undefined ? checkIn : current.checkIn;
@@ -1385,6 +1450,15 @@ app.put('/api/bookings/:id', (req, res) => {
 
 app.delete('/api/bookings/:id', (req, res) => {
   try {
+    const current = db.prepare('SELECT * FROM bookings WHERE id = ?').get(req.params.id);
+    if (!current) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    if (isProtectedBooking(current)) {
+      return res.status(403).json({
+        error: 'Paid and refunded bookings are permanently locked and cannot be deleted.'
+      });
+    }
     const stmt = db.prepare('DELETE FROM bookings WHERE id = ?');
     stmt.run(req.params.id);
     res.json({ success: true });

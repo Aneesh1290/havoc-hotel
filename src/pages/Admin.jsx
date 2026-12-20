@@ -2641,13 +2641,37 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
                       {copiedBookingId === b.id ? 'Link Copied!' : generatingForId === b.id ? 'Generating...' : 'Payment Link'}
                     </button>
                   )}
-                  <button 
-                    onClick={() => { if (window.confirm('Delete this booking?')) removeBooking(b.id); }}
-                    style={{ color: '#EF4444', background: 'none', border: 'none', padding: 6, cursor: 'pointer' }}
-                    title="Delete booking"
-                  >
-                    <Trash2 size={16} />
-                  </button>
+                  {(() => {
+                    const bStatus = String(b.status || '').toLowerCase();
+                    const isLocked = bStatus.includes('paid') || bStatus.includes('refund') || Boolean(b.refundStatus) || Boolean(b.txnId);
+                    return isLocked ? (
+                      <span
+                        title="Paid & refunded bookings are permanently locked and cannot be deleted"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '5px 8px',
+                          borderRadius: 6,
+                          fontSize: '0.72rem',
+                          fontWeight: 600,
+                          color: '#6B7280',
+                          backgroundColor: '#F3F4F6',
+                          border: '1px solid #E5E7EB'
+                        }}
+                      >
+                        🔒 Locked
+                      </span>
+                    ) : (
+                      <button 
+                        onClick={() => { if (window.confirm('Delete this booking?')) removeBooking(b.id); }}
+                        style={{ color: '#EF4444', background: 'none', border: 'none', padding: 6, cursor: 'pointer' }}
+                        title="Delete booking"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    );
+                  })()}
                 </td>
               </tr>
             ))}
