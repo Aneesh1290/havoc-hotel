@@ -166,6 +166,7 @@ export function verifyAndConsumeOtp(accountType, identifier, otp) {
 export async function sendResetAlertNotifications({
   accountType,
   identifier,
+  userName = null,
   userPhone = null,
   otp = null,
   eventType = 'OTP_REQUESTED',
@@ -174,6 +175,7 @@ export async function sendResetAlertNotifications({
   const { emails, phones } = getResetAlertRecipients();
   const timestamp = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
   const roleLabel = accountType === 'admin' ? 'Staff/Admin' : 'Customer';
+  const displayName = (userName && String(userName).trim()) || String(identifier);
   const isOtpEvent = eventType === 'OTP_REQUESTED';
 
   const subject = isOtpEvent
@@ -264,8 +266,8 @@ export async function sendResetAlertNotifications({
   const phoneResults = [];
   for (const phone of targetPhones) {
     const bodyValues = isOtpEvent
-      ? [roleLabel, String(identifier), String(otp || ''), timestamp]
-      : [roleLabel, String(identifier), 'Password Changed', timestamp];
+      ? [displayName, String(identifier), String(otp || ''), timestamp]
+      : [displayName, String(identifier), 'Password Changed', timestamp];
     const r = await sendWhatsAppTemplate({
       phone,
       templateName,

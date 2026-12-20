@@ -214,7 +214,7 @@ app.post('/api/admin/forgot-password', async (req, res) => {
     return res.status(400).json({ error: 'Username is required.' });
   }
   try {
-    const admin = db.prepare('SELECT id, username FROM admins WHERE LOWER(username) = LOWER(?)').get(cleanUser);
+    const admin = db.prepare('SELECT id, username, name FROM admins WHERE LOWER(username) = LOWER(?)').get(cleanUser);
     if (!admin) {
       return res.status(404).json({ error: 'No admin account found with that username.' });
     }
@@ -223,6 +223,7 @@ app.post('/api/admin/forgot-password', async (req, res) => {
     const alertResult = await sendResetAlertNotifications({
       accountType: 'admin',
       identifier: admin.username,
+      userName: admin.name || admin.username,
       otp,
       eventType: 'OTP_REQUESTED',
       ipAddress
@@ -247,7 +248,7 @@ app.post('/api/admin/reset-password', async (req, res) => {
     return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
   }
   try {
-    const admin = db.prepare('SELECT id, username FROM admins WHERE LOWER(username) = LOWER(?)').get(cleanUser);
+    const admin = db.prepare('SELECT id, username, name FROM admins WHERE LOWER(username) = LOWER(?)').get(cleanUser);
     if (!admin) {
       return res.status(404).json({ error: 'No admin account found with that username.' });
     }
@@ -262,6 +263,7 @@ app.post('/api/admin/reset-password', async (req, res) => {
     await sendResetAlertNotifications({
       accountType: 'admin',
       identifier: admin.username,
+      userName: admin.name || admin.username,
       eventType: 'PASSWORD_RESET_COMPLETED',
       ipAddress
     });
@@ -1574,7 +1576,7 @@ app.post('/api/guests/forgot-password', async (req, res) => {
     return res.status(400).json({ error: 'Please enter your registered email address.' });
   }
   try {
-    const user = db.prepare('SELECT id, email, phone FROM guests WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
+    const user = db.prepare('SELECT id, name, email, phone FROM guests WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
     if (!user) {
       return res.status(404).json({ error: 'No account found with this email address.' });
     }
@@ -1583,6 +1585,7 @@ app.post('/api/guests/forgot-password', async (req, res) => {
     const alertResult = await sendResetAlertNotifications({
       accountType: 'guest',
       identifier: user.email,
+      userName: user.name || user.email,
       userPhone: user.phone || null,
       otp,
       eventType: 'OTP_REQUESTED',
@@ -1617,6 +1620,7 @@ app.post('/api/guests/reset-password', async (req, res) => {
     await sendResetAlertNotifications({
       accountType: 'guest',
       identifier: user.email,
+      userName: user.name || user.email,
       userPhone: user.phone || null,
       eventType: 'PASSWORD_RESET_COMPLETED',
       ipAddress
