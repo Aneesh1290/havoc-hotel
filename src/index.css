@@ -1524,3 +1524,20 @@ button {
   }
 }
 
+/* Payment Links 2-Column Layout */
+.payment-links-grid {
+  display: grid;
+  grid-template-columns: minmax(310px, 370px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 1024px) {
+  .payment-links-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+

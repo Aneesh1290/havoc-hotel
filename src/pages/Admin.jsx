@@ -3612,9 +3612,9 @@ function PaymentsView({ bookings = [], properties = [] }) {
             </p>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 24, alignItems: 'start' }}>
+          <div className="payment-links-grid">
             {/* Left Card: Generate Payment Link Form */}
-            <div style={{ backgroundColor: 'white', borderRadius: 16, border: '1px solid #E5E7EB', padding: 24, boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
+            <div style={{ backgroundColor: 'white', borderRadius: 16, border: '1px solid #E5E7EB', padding: 24, boxShadow: '0 4px 20px rgba(0,0,0,0.03)', minWidth: 0, boxSizing: 'border-box' }}>
               <h3 style={{ margin: '0 0 20px', fontSize: '1.15rem', fontWeight: 800, color: '#111827', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ color: '#F59E0B', fontSize: '1.2rem' }}>⚡</span> Generate Payment Link
               </h3>
@@ -3722,7 +3722,7 @@ function PaymentsView({ bookings = [], properties = [] }) {
             </div>
 
             {/* Right Card: Generated Payment Links List */}
-            <div style={{ backgroundColor: 'white', borderRadius: 16, border: '1px solid #E5E7EB', padding: 24, boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
+            <div style={{ backgroundColor: 'white', borderRadius: 16, border: '1px solid #E5E7EB', padding: 24, boxShadow: '0 4px 20px rgba(0,0,0,0.03)', minWidth: 0, boxSizing: 'border-box', overflow: 'hidden' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
                 <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#111827' }}>Generated Payment Links</h3>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
