@@ -390,7 +390,9 @@ export function confirmOrderUnified({
         hotelName,
         checkIn,
         checkOut,
-        amount: finalAmount
+        amount: finalAmount,
+        status: 'Confirmed (Paid Online)',
+        paymentMethod: `ICICI PG (${paymentMode || 'Online'})`
       }).catch(e => console.error('[OrderReconciliation] WhatsApp dispatch error:', e));
     }
 

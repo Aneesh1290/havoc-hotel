@@ -554,7 +554,9 @@ app.post('/api/bookings', async (req, res) => {
         hotelName,
         checkIn,
         checkOut,
-        amount
+        amount,
+        status: status || 'Confirmed',
+        paymentMethod: paymentMethod || 'Pay at Desk'
       }).catch(err => {
         console.error('[WhatsAppService] Async WhatsApp sending error:', err);
       });
@@ -1415,13 +1417,15 @@ app.post('/api/whatsapp/test-booking', async (req, res) => {
   }
   try {
     const result = await sendBookingConfirmationWhatsApp({
-      id: 9999,
+      id: 8,
       name: name || 'Test Guest',
       phone,
       hotelName: 'Hotel Sabharwal Residency',
       checkIn: new Date().toISOString(),
       checkOut: new Date(Date.now() + 86400000).toISOString(),
-      amount: 2048
+      amount: 2048,
+      status: 'Confirmed (Paid Online)',
+      paymentMethod: 'ICICI PG (UPI)'
     });
     if (!result.success) {
       return res.status(400).json({ error: result.reason || result.error || 'Failed to send WhatsApp test message.' });

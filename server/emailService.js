@@ -80,11 +80,26 @@ function formatDate(dateStr) {
   }
 }
 
+// Format order reference as #PAID_<PROP>_<ID> or #UNPAID_<PROP>_<ID>
+function formatOrderRef(booking) {
+  const id = booking?.id;
+  if (id == null || id === '') return 'PENDING';
+  const raw = String(id).replace(/^#/, '');
+  const numPart = /^\d+$/.test(raw) ? raw.padStart(3, '0') : raw.slice(0, 8).toUpperCase();
+  const status = String(booking?.status || '').toLowerCase();
+  const method = String(booking?.paymentMethod || '').toLowerCase();
+  const isPaid = !(status.includes('unpaid') || status.includes('pay at desk') || status.includes('pending')) &&
+    (status.includes('paid') || method.includes('online') || method.includes('icici') || method.includes('gateway') || method.includes('upi') || method.includes('card'));
+  const words = String(booking?.hotelName || '').trim().split(/\s+/).filter(Boolean);
+  const propCode = words.length === 0 ? 'HSH' : (words.length === 1 ? words[0].slice(0, 3).toUpperCase() : words.map(w => w[0]).join('').slice(0, 4).toUpperCase());
+  return `#${isPaid ? 'PAID' : 'UNPAID'}_${propCode}_${numPart}`;
+}
+
 // Generate premium HTML confirmation email
 export function generateBookingConfirmationHtml(booking) {
   const checkInFormatted = formatDate(booking.checkIn);
   const checkOutFormatted = formatDate(booking.checkOut);
-  const bookingId = booking.id ? `#${booking.id}` : 'PENDING';
+  const bookingId = formatOrderRef(booking);
   const amountFormatted = Number(booking.amount || 0).toLocaleString('en-IN');
 
   return `

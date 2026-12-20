@@ -51,13 +51,29 @@ function formatBookingDate(dateStr) {
   }
 }
 
-function formatOrderRef(id) {
-  if (id == null || id === '') return '#ORD-0000';
-  const str = String(id).replace(/^#/, '');
-  if (/^\d+$/.test(str)) {
-    return `#ORD-${str.padStart(4, '0')}`;
-  }
-  return `#ORD-${str.slice(0, 8).toUpperCase()}`;
+function getPropertyCode(hotelName) {
+  const words = String(hotelName || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'HSH';
+  if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
+  return words.map(w => w[0]).join('').slice(0, 4).toUpperCase();
+}
+
+function isBookingPaid(booking) {
+  const status = String(booking?.status || '').toLowerCase();
+  const method = String(booking?.paymentMethod || '').toLowerCase();
+  if (status.includes('unpaid') || status.includes('pay at desk') || status.includes('pending')) return false;
+  if (status.includes('paid') || method.includes('online') || method.includes('icici') || method.includes('gateway') || method.includes('upi') || method.includes('card')) return true;
+  return false;
+}
+
+function formatOrderRef(booking) {
+  const id = typeof booking === 'object' ? booking?.id : booking;
+  if (id == null || id === '') return '#UNPAID_HSH_000';
+  const raw = String(id).replace(/^#/, '');
+  const numPart = /^\d+$/.test(raw) ? raw.padStart(3, '0') : raw.slice(0, 8).toUpperCase();
+  const prefix = isBookingPaid(booking) ? 'PAID' : 'UNPAID';
+  const propCode = getPropertyCode(typeof booking === 'object' ? booking?.hotelName : '');
+  return `#${prefix}_${propCode}_${numPart}`;
 }
 
 export async function sendWhatsAppTemplate({
@@ -131,7 +147,7 @@ export async function sendBookingConfirmationWhatsApp(booking) {
 
   const { bookingTemplate, languageCode } = getInteraktConfig();
   const amountFormatted = `₹${Number(booking.amount || 0).toLocaleString('en-IN')}`;
-  const bookingRef = formatOrderRef(booking.id);
+  const bookingRef = formatOrderRef(booking);
 
   return sendWhatsAppTemplate({
     phone: booking.phone,

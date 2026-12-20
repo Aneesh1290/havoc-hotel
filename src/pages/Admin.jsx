@@ -1895,16 +1895,19 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState('all');
 
-  const formatOrderNumber = (id) => {
-    if (id == null || id === '') return '#ORD-0000';
-    const str = String(id).replace(/^#/, '');
-    if (/^\d+$/.test(str)) {
-      return `#ORD-${str.padStart(4, '0')}`;
-    }
-    if (str.toUpperCase().startsWith('ORD')) {
-      return `#${str.toUpperCase()}`;
-    }
-    return `#ORD-${str.substring(0, 8).toUpperCase()}`;
+  const formatOrderNumber = (bookingOrId) => {
+    const isObj = bookingOrId && typeof bookingOrId === 'object';
+    const id = isObj ? bookingOrId.id : bookingOrId;
+    if (id == null || id === '') return '#UNPAID_HSH_000';
+    const raw = String(id).replace(/^#/, '');
+    const numPart = /^\d+$/.test(raw) ? raw.padStart(3, '0') : raw.substring(0, 8).toUpperCase();
+    const status = String(isObj ? bookingOrId.status || '' : '').toLowerCase();
+    const method = String(isObj ? bookingOrId.paymentMethod || '' : '').toLowerCase();
+    const isPaid = !(status.includes('unpaid') || status.includes('pay at desk') || status.includes('pending')) &&
+      (status.includes('paid') || method.includes('online') || method.includes('icici') || method.includes('gateway') || method.includes('upi') || method.includes('card'));
+    const words = String(isObj ? bookingOrId.hotelName || '' : '').trim().split(/\s+/).filter(Boolean);
+    const propCode = words.length === 0 ? 'HSH' : (words.length === 1 ? words[0].slice(0, 3).toUpperCase() : words.map(w => w[0]).join('').slice(0, 4).toUpperCase());
+    return `#${isPaid ? 'PAID' : 'UNPAID'}_${propCode}_${numPart}`;
   };
 
   const safeFormatDate = (dateVal, formatStr = 'dd MMM yyyy') => {
@@ -1976,7 +1979,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   if (viewingBooking) {
     const b = viewingBooking;
     const isPaid = (b.status || '').toLowerCase().includes('paid') || (b.status || '').toLowerCase().includes('confirmed');
-    const orderCode = formatOrderNumber(b.id);
+    const orderCode = formatOrderNumber(b);
     let checkInFormatted = '-';
     let checkOutFormatted = '-';
     try {
@@ -2555,7 +2558,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
                       whiteSpace: 'nowrap'
                     }}
                   >
-                    {formatOrderNumber(b.id)}
+                    {formatOrderNumber(b)}
                   </button>
                 </td>
                 <td data-label="Guest" style={{ ...tdStyle, fontWeight: 500, color: '#111827', textAlign: 'right' }}>
@@ -2654,7 +2657,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
             <div style={{ padding: '18px 22px', borderBottom: '1px solid #E5E7EB', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F9FAFB' }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: '#111827' }}>
-                  Order {formatOrderNumber(selectedBooking.id)}
+                  Order {formatOrderNumber(selectedBooking)}
                 </h3>
                 <div style={{ fontSize: '0.8rem', color: '#6B7280', marginTop: 2 }}>
                   {selectedBooking.createdAt ? `Created: ${selectedBooking.createdAt}` : 'Reservation Details'}
