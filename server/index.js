@@ -6,7 +6,7 @@ import fs from 'fs';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import db, { dbPath, dataDir as dbDataDir } from './db.js';
-import { sendBookingConfirmationEmail, getMailTransporter } from './emailService.js';
+import { sendBookingConfirmationEmail, sendPaymentLinkEmail, getMailTransporter } from './emailService.js';
 import { createResetOtp, verifyAndConsumeOtp, sendResetAlertNotifications } from './passwordResetService.js';
 import { initiateSale, verifyCallbackHash, checkTransactionStatus, checkIciciPaymentStatus, refundTransaction, getConfig } from './iciciPgService.js';
 import { 
@@ -921,7 +921,7 @@ setInterval(async () => {
 // --- PAYMENT LINKS ENDPOINTS ---
 
 // Create a new Payment Link
-app.post('/api/payment-links', (req, res) => {
+app.post('/api/payment-links', async (req, res) => {
   try {
     const {
       bookingId,
@@ -961,12 +961,26 @@ app.post('/api/payment-links', (req, res) => {
     const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
     const paymentUrl = `${protocol}://${host}/pay/${linkId}`;
 
+    let emailStatus = null;
+    if (customerEmail && customerEmail.trim()) {
+      emailStatus = await sendPaymentLinkEmail({
+        id: linkId,
+        customerName: customerName.trim(),
+        customerEmail: customerEmail.trim(),
+        hotelName: hotelName || 'Sabharwal Hotel',
+        amount: Number(amount),
+        purpose: purpose ? purpose.trim() : 'Hotel Accommodation / Services Payment'
+      }, paymentUrl);
+    }
+
     res.json({
       success: true,
       linkId,
       paymentUrl,
       customerName,
-      amount: Number(amount)
+      amount: Number(amount),
+      emailSent: Boolean(emailStatus?.success),
+      emailError: emailStatus && !emailStatus.success ? (emailStatus.reason || emailStatus.error) : null
     });
   } catch (err) {
     console.error('[PaymentLinks] Error creating link:', err);
@@ -984,22 +998,54 @@ app.get('/api/payment-links', (req, res) => {
   }
 });
 
-// Delete all pending Payment Links
+// Send or resend a Payment Link via email
+app.post('/api/payment-links/:linkId/send-email', async (req, res) => {
+  try {
+    const link = db.prepare('SELECT * FROM payment_links WHERE id = ?').get(req.params.linkId);
+    if (!link) {
+      return res.status(404).json({ error: 'Payment link not found.' });
+    }
+    const targetEmail = (req.body?.email || link.customerEmail || '').trim();
+    if (!targetEmail) {
+      return res.status(400).json({ error: 'No email address provided for this payment link.' });
+    }
+    const host = req.get('host');
+    const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
+    const paymentUrl = `${protocol}://${host}/pay/${link.id}`;
+
+    const result = await sendPaymentLinkEmail({ ...link, customerEmail: targetEmail }, paymentUrl);
+    if (!result.success) {
+      return res.status(500).json({ error: result.reason || result.error || 'Failed to send email.' });
+    }
+    if (req.body?.email && req.body.email.trim() !== link.customerEmail) {
+      db.prepare('UPDATE payment_links SET customerEmail = ? WHERE id = ?').run(targetEmail, link.id);
+    }
+    res.json({ success: true, message: `Payment link sent to ${targetEmail}` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete all pending/failed Payment Links (server-enforced)
 app.delete('/api/payment-links/pending', (req, res) => {
   try {
-    const info = db.prepare("DELETE FROM payment_links WHERE LOWER(status) != 'paid'").run();
+    const info = db.prepare("DELETE FROM payment_links WHERE LOWER(status) IN ('pending', 'failed')").run();
     res.json({ success: true, deleted: info.changes });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Delete a single Payment Link
+// Delete a single Payment Link (server-enforced: only Pending/Failed allowed)
 app.delete('/api/payment-links/:linkId', (req, res) => {
   try {
     const link = db.prepare('SELECT id, status FROM payment_links WHERE id = ?').get(req.params.linkId);
     if (!link) {
       return res.status(404).json({ error: 'Payment link not found.' });
+    }
+    const statusLower = String(link.status || '').toLowerCase();
+    if (!['pending', 'failed'].includes(statusLower)) {
+      return res.status(400).json({ error: 'Only Pending or Failed payment links can be deleted.' });
     }
     db.prepare('DELETE FROM payment_links WHERE id = ?').run(req.params.linkId);
     res.json({ success: true });

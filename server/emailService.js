@@ -258,3 +258,96 @@ export async function sendBookingConfirmationEmail(booking) {
     return { success: false, error: error.message };
   }
 }
+
+// Send custom payment link email to a customer
+export async function sendPaymentLinkEmail(link, paymentUrl) {
+  if (!link || !link.customerEmail) {
+    return { success: false, reason: 'No customer email provided' };
+  }
+
+  const mailConfig = getMailTransporter();
+  if (!mailConfig) {
+    console.warn('[EmailService] SMTP credentials not configured. Payment link email was not sent.');
+    return { success: false, reason: 'SMTP credentials not configured' };
+  }
+
+  const { transporter, fromEmail, senderName } = mailConfig;
+  const amountFormatted = Number(link.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const purposeText = link.purpose || 'Hotel Accommodation / Services Payment';
+
+  const html = `
+  <!DOCTYPE html>
+  <html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payment Request - Hotel Sabharwal</title>
+  </head>
+  <body style="margin: 0; padding: 0; background-color: #F3F4F6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1F2937;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #F3F4F6; padding: 30px 15px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" style="max-width: 560px; background-color: #FFFFFF; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06);">
+            <tr>
+              <td style="background-color: #0A192F; padding: 28px 30px; text-align: center;">
+                <h1 style="color: #FFFFFF; margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;">
+                  HOTEL SABHARWAL
+                </h1>
+                <p style="color: #93C5FD; margin: 6px 0 0 0; font-size: 12px; letter-spacing: 2px; text-transform: uppercase;">
+                  SECURE PAYMENT REQUEST
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 30px;">
+                <p style="margin: 0 0 12px; font-size: 15px;">Hi <strong>${link.customerName || 'Guest'}</strong>,</p>
+                <p style="margin: 0 0 22px; font-size: 14px; color: #4B5563; line-height: 1.6;">
+                  Here is your secure online payment link from <strong>${link.hotelName || 'Hotel Sabharwal Hospitality'}</strong>.
+                </p>
+                <div style="background-color: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 12px; padding: 18px 20px; margin-bottom: 24px;">
+                  <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #6B7280; font-weight: 600;">Amount Due</div>
+                  <div style="font-size: 28px; font-weight: 800; color: #0A192F; margin: 4px 0 12px;">₹${amountFormatted}</div>
+                  <div style="font-size: 13px; color: #374151; border-top: 1px solid #E5E7EB; padding-top: 10px;">
+                    <strong>Purpose:</strong> ${purposeText}<br>
+                    <strong>Reference ID:</strong> #${link.id}
+                  </div>
+                </div>
+                <div style="text-align: center; margin-bottom: 20px;">
+                  <a href="${paymentUrl}" style="display: inline-block; background-color: #0A192F; color: #FFFFFF; text-decoration: none; font-weight: 700; font-size: 15px; padding: 14px 36px; border-radius: 10px;">
+                    Pay ₹${amountFormatted} Now
+                  </a>
+                </div>
+                <p style="margin: 0; font-size: 12px; color: #6B7280; text-align: center; word-break: break-all;">
+                  Or copy this link into your browser:<br>
+                  <a href="${paymentUrl}" style="color: #2563EB;">${paymentUrl}</a>
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <td style="background-color: #F9FAFB; border-top: 1px solid #E5E7EB; padding: 18px 30px; text-align: center; font-size: 12px; color: #9CA3AF;">
+                Hotel Sabharwal Hospitality • Secure Online Payments (Cards, UPI, Netbanking)
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+  </html>
+  `;
+
+  try {
+    const info = await transporter.sendMail({
+      from: `"${senderName}" <${fromEmail}>`,
+      to: link.customerEmail,
+      subject: `Payment Request: ₹${amountFormatted} — ${link.hotelName || 'Hotel Sabharwal'}`,
+      html,
+      text: `Hi ${link.customerName || 'Guest'},\n\nPlease complete your payment of ₹${amountFormatted} for ${purposeText}.\nReference: #${link.id}\n\nPay online: ${paymentUrl}\n\nThank you,\nHotel Sabharwal Hospitality`
+    });
+    console.log(`[EmailService] ✓ Payment link email sent to ${link.customerEmail} (MessageId: ${info.messageId})`);
+    return { success: true, messageId: info.messageId };
+  } catch (error) {
+    console.error(`[EmailService] ✕ Failed to send payment link email to ${link.customerEmail}:`, error.message);
+    return { success: false, error: error.message };
+  }
+}

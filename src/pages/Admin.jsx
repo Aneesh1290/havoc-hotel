@@ -3263,9 +3263,10 @@ function PaymentsView({ bookings = [], properties = [] }) {
     customerEmail: '',
     customerPhone: '',
     hotelId: properties[0]?.id || '',
-    amount: '',
+    amount: '0',
     purpose: ''
   });
+  const [sendingEmailLinkId, setSendingEmailLinkId] = useState(null);
   const [linkSearch, setLinkSearch] = useState('');
   const [linkStatusFilter, setLinkStatusFilter] = useState('all');
   const [linkSort, setLinkSort] = useState('newest');
@@ -3367,14 +3368,17 @@ function PaymentsView({ bookings = [], properties = [] }) {
           customerEmail: '',
           customerPhone: '',
           hotelId: properties[0]?.id || '',
-          amount: '',
+          amount: '0',
           purpose: ''
         });
         fetchPaymentLinks();
         // Automatically copy generated link
+        const emailNote = data.emailSent
+          ? '\n\nEmail also sent to customer.'
+          : (linkForm.customerEmail ? `\n\nNote: Email could not be sent (${data.emailError || 'SMTP not configured'}).` : '');
         if (navigator.clipboard && data.paymentUrl) {
           navigator.clipboard.writeText(data.paymentUrl);
-          alert('Payment link created and copied to clipboard!\n\n' + data.paymentUrl);
+          alert('Payment link created and copied to clipboard!\n\n' + data.paymentUrl + emailNote);
         }
       } else {
         alert(data.error || 'Failed to create payment link.');
@@ -3412,19 +3416,46 @@ function PaymentsView({ bookings = [], properties = [] }) {
     }
   };
 
+  const handleSendPaymentLinkEmail = async (pl) => {
+    let targetEmail = pl.customerEmail || '';
+    if (!targetEmail) {
+      targetEmail = window.prompt('Enter customer email address to send this payment link:');
+      if (!targetEmail || !targetEmail.trim()) return;
+    }
+    setSendingEmailLinkId(pl.id);
+    try {
+      const res = await fetch(`/api/payment-links/${encodeURIComponent(pl.id)}/send-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: targetEmail.trim() })
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert(data.message || `Payment link sent to ${targetEmail.trim()}!`);
+        fetchPaymentLinks();
+      } else {
+        alert(data.error || 'Failed to send email. Please check SMTP settings in Admin → Settings.');
+      }
+    } catch {
+      alert('Error sending payment link email.');
+    } finally {
+      setSendingEmailLinkId(null);
+    }
+  };
+
   const handleDeleteAllPending = async () => {
-    const pendingCount = paymentLinks.filter(pl => pl.status !== 'Paid').length;
-    if (pendingCount === 0) {
-      alert('There are no pending payment links to delete.');
+    const deletableCount = paymentLinks.filter(pl => ['pending', 'failed'].includes(String(pl.status || '').toLowerCase())).length;
+    if (deletableCount === 0) {
+      alert('There are no pending or failed payment links to delete.');
       return;
     }
-    if (!window.confirm(`Delete all ${pendingCount} pending payment link(s)? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete all ${deletableCount} pending/failed payment link(s)? This cannot be undone.`)) return;
     setDeletingAllPending(true);
     try {
       const res = await fetch('/api/payment-links/pending', { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
-        setPaymentLinks(prev => prev.filter(pl => pl.status === 'Paid'));
+        setPaymentLinks(prev => prev.filter(pl => !['pending', 'failed'].includes(String(pl.status || '').toLowerCase())));
       } else {
         alert(data.error || 'Failed to delete pending payment links.');
       }
@@ -3598,9 +3629,88 @@ function PaymentsView({ bookings = [], properties = [] }) {
         >
           Payment Links ({paymentLinks.length})
         </button>
+        <button
+          onClick={() => setActiveSubTab('refunded')}
+          style={{
+            padding: '10px 18px',
+            fontSize: '0.9rem',
+            fontWeight: 600,
+            border: 'none',
+            background: 'none',
+            color: activeSubTab === 'refunded' ? '#7C3AED' : '#6B7280',
+            borderBottom: activeSubTab === 'refunded' ? '2px solid #7C3AED' : '2px solid transparent',
+            cursor: 'pointer'
+          }}
+        >
+          Refunded ({paymentLinks.filter(pl => pl.refundStatus === 'Refunded' || pl.refundStatus === 'Partially Refunded').length + bookings.filter(b => b.refundStatus === 'Refunded' || b.refundStatus === 'Partially Refunded').length})
+        </button>
       </div>
 
-      {activeSubTab === 'links' ? (
+      {activeSubTab === 'refunded' ? (
+        <div style={{ backgroundColor: 'white', borderRadius: 16, border: '1px solid #E5E7EB', padding: 24, boxShadow: '0 4px 16px rgba(0,0,0,0.02)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#111827' }}>Refunded Payments</h3>
+              <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#6B7280' }}>All refunded and partially refunded payment links and bookings.</p>
+            </div>
+            <button type="button" onClick={fetchPaymentLinks} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: '1px solid #D1D5DB', backgroundColor: 'white', color: '#1E3A8A', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer' }}>
+              <RotateCcw size={13} /> Refresh
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {[
+              ...paymentLinks.filter(pl => pl.refundStatus === 'Refunded' || pl.refundStatus === 'Partially Refunded').map(pl => ({
+                key: `link-${pl.id}`,
+                kind: 'Payment Link',
+                id: pl.id,
+                name: pl.customerName,
+                contact: [pl.customerPhone, pl.customerEmail].filter(Boolean).join(' • '),
+                amount: pl.amount,
+                refundAmount: pl.refundAmount,
+                refundStatus: pl.refundStatus,
+                refundTxnId: pl.refundTxnId,
+                refundedAt: pl.refundedAt
+              })),
+              ...bookings.filter(b => b.refundStatus === 'Refunded' || b.refundStatus === 'Partially Refunded').map(b => ({
+                key: `booking-${b.id}`,
+                kind: 'Booking',
+                id: b.id,
+                name: b.name,
+                contact: [b.phone, b.email].filter(Boolean).join(' • '),
+                amount: b.amount,
+                refundAmount: b.refundAmount,
+                refundStatus: b.refundStatus,
+                refundTxnId: b.refundTxnId,
+                refundedAt: b.refundedAt
+              }))
+            ].map(item => (
+              <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, padding: '16px 18px', borderRadius: 12, border: '1px solid #DDD6FE', backgroundColor: '#FAF5FF' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                    <span style={{ fontSize: '1.1rem', fontWeight: 800, color: '#111827' }}>₹{Number(item.refundAmount || item.amount || 0).toFixed(2)}</span>
+                    <span style={{ padding: '2px 9px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 800, backgroundColor: '#EDE9FE', color: '#6D28D9' }}>{(item.refundStatus || 'Refunded').toUpperCase()}</span>
+                    <span style={{ padding: '2px 8px', borderRadius: 6, fontSize: '0.7rem', fontWeight: 600, backgroundColor: 'white', color: '#4B5563', border: '1px solid #E5E7EB' }}>{item.kind}</span>
+                  </div>
+                  <div style={{ fontSize: '0.88rem', color: '#374151' }}>
+                    <strong>{item.name}</strong>{item.contact ? ` • ${item.contact}` : ''}
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: '#6B7280', marginTop: 2 }}>
+                    Ref: <span style={{ fontFamily: 'monospace' }}>#{item.id}</span>
+                    {item.refundTxnId ? ` • Refund Txn: ${item.refundTxnId}` : ''}
+                    {item.refundedAt ? ` • ${item.refundedAt}` : ''}
+                  </div>
+                </div>
+              </div>
+            ))}
+            {paymentLinks.filter(pl => pl.refundStatus === 'Refunded' || pl.refundStatus === 'Partially Refunded').length === 0 &&
+             bookings.filter(b => b.refundStatus === 'Refunded' || b.refundStatus === 'Partially Refunded').length === 0 && (
+              <div style={{ padding: '40px 20px', textAlign: 'center', color: '#6B7280', border: '1px dashed #D1D5DB', borderRadius: 12 }}>
+                No refunded payments yet.
+              </div>
+            )}
+          </div>
+        </div>
+      ) : activeSubTab === 'links' ? (
         <div>
           <div style={{ marginBottom: 20 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -3811,6 +3921,7 @@ function PaymentsView({ bookings = [], properties = [] }) {
                 {filteredPaymentLinks.map(pl => {
                   const linkUrl = `${window.location.origin}/pay/${pl.id}`;
                   const isPaid = pl.status === 'Paid';
+                  const isDeletable = ['pending', 'failed'].includes(String(pl.status || '').toLowerCase());
                   const isRefunded = pl.refundStatus === 'Refunded';
                   const isCopied = copiedId === pl.id;
                   const waUrl = buildWhatsAppShareUrl(pl, linkUrl);
@@ -3923,6 +4034,30 @@ function PaymentsView({ bookings = [], properties = [] }) {
                           WhatsApp
                         </a>
 
+                        {!isPaid && (
+                          <button
+                            type="button"
+                            onClick={() => handleSendPaymentLinkEmail(pl)}
+                            disabled={sendingEmailLinkId === pl.id}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              padding: '7px 12px',
+                              borderRadius: 8,
+                              border: '1px solid #BFDBFE',
+                              backgroundColor: '#EFF6FF',
+                              color: '#1D4ED8',
+                              fontSize: '0.8rem',
+                              fontWeight: 700,
+                              cursor: sendingEmailLinkId === pl.id ? 'not-allowed' : 'pointer'
+                            }}
+                          >
+                            <Mail size={13} />
+                            {sendingEmailLinkId === pl.id ? 'Sending...' : 'Email'}
+                          </button>
+                        )}
+
                         <a
                           href={`/pay/${pl.id}`}
                           target="_blank"
@@ -3965,7 +4100,7 @@ function PaymentsView({ bookings = [], properties = [] }) {
                             <RotateCcw size={13} />
                             Refund
                           </button>
-                        ) : !isPaid ? (
+                        ) : isDeletable ? (
                           <button
                             type="button"
                             onClick={() => handleDeletePaymentLink(pl.id)}
