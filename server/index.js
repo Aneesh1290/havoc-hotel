@@ -984,6 +984,30 @@ app.get('/api/payment-links', (req, res) => {
   }
 });
 
+// Delete all pending Payment Links
+app.delete('/api/payment-links/pending', (req, res) => {
+  try {
+    const info = db.prepare("DELETE FROM payment_links WHERE LOWER(status) != 'paid'").run();
+    res.json({ success: true, deleted: info.changes });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete a single Payment Link
+app.delete('/api/payment-links/:linkId', (req, res) => {
+  try {
+    const link = db.prepare('SELECT id, status FROM payment_links WHERE id = ?').get(req.params.linkId);
+    if (!link) {
+      return res.status(404).json({ error: 'Payment link not found.' });
+    }
+    db.prepare('DELETE FROM payment_links WHERE id = ?').run(req.params.linkId);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Get single Payment Link details by ID
 app.get('/api/payment-links/:linkId', (req, res) => {
   try {

@@ -3266,6 +3266,11 @@ function PaymentsView({ bookings = [], properties = [] }) {
     amount: '',
     purpose: ''
   });
+  const [linkSearch, setLinkSearch] = useState('');
+  const [linkStatusFilter, setLinkStatusFilter] = useState('all');
+  const [linkSort, setLinkSort] = useState('newest');
+  const [deletingLinkId, setDeletingLinkId] = useState(null);
+  const [deletingAllPending, setDeletingAllPending] = useState(false);
 
   const fetchPaymentLinks = async () => {
     setLoadingLinks(true);
@@ -3388,6 +3393,78 @@ function PaymentsView({ bookings = [], properties = [] }) {
       setTimeout(() => setCopiedId(null), 2500);
     }
   };
+
+  const handleDeletePaymentLink = async (id) => {
+    if (!window.confirm('Delete this pending payment link?')) return;
+    setDeletingLinkId(id);
+    try {
+      const res = await fetch(`/api/payment-links/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) {
+        setPaymentLinks(prev => prev.filter(pl => pl.id !== id));
+      } else {
+        alert(data.error || 'Failed to delete payment link.');
+      }
+    } catch {
+      alert('Error deleting payment link.');
+    } finally {
+      setDeletingLinkId(null);
+    }
+  };
+
+  const handleDeleteAllPending = async () => {
+    const pendingCount = paymentLinks.filter(pl => pl.status !== 'Paid').length;
+    if (pendingCount === 0) {
+      alert('There are no pending payment links to delete.');
+      return;
+    }
+    if (!window.confirm(`Delete all ${pendingCount} pending payment link(s)? This cannot be undone.`)) return;
+    setDeletingAllPending(true);
+    try {
+      const res = await fetch('/api/payment-links/pending', { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) {
+        setPaymentLinks(prev => prev.filter(pl => pl.status === 'Paid'));
+      } else {
+        alert(data.error || 'Failed to delete pending payment links.');
+      }
+    } catch {
+      alert('Error deleting pending payment links.');
+    } finally {
+      setDeletingAllPending(false);
+    }
+  };
+
+  const buildWhatsAppShareUrl = (pl, linkUrl) => {
+    const rawDigits = String(pl.customerPhone || '').replace(/\D/g, '');
+    const waPhone = rawDigits.length === 10 ? `91${rawDigits}` : rawDigits;
+    const msg = `Hi ${pl.customerName || 'Guest'}!\n\nHere is your secure payment link${pl.purpose ? ` for ${pl.purpose}` : ''}:\n• Amount Due: ₹${Number(pl.amount || 0).toFixed(2)}\n• Payment Link: ${linkUrl}\n\nTap the link above to complete your payment online.`;
+    return waPhone
+      ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  };
+
+  const filteredPaymentLinks = paymentLinks
+    .filter(pl => {
+      if (linkStatusFilter === 'paid' && !(pl.status === 'Paid' && pl.refundStatus !== 'Refunded')) return false;
+      if (linkStatusFilter === 'pending' && pl.status === 'Paid') return false;
+      if (linkStatusFilter === 'refunded' && pl.refundStatus !== 'Refunded' && pl.refundStatus !== 'Partially Refunded') return false;
+      const q = linkSearch.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        String(pl.customerName || '').toLowerCase().includes(q) ||
+        String(pl.customerPhone || '').toLowerCase().includes(q) ||
+        String(pl.id || '').toLowerCase().includes(q) ||
+        String(pl.txnId || '').toLowerCase().includes(q) ||
+        String(pl.purpose || '').toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => {
+      if (linkSort === 'oldest') return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
+      if (linkSort === 'amount_high') return Number(b.amount || 0) - Number(a.amount || 0);
+      if (linkSort === 'amount_low') return Number(a.amount || 0) - Number(b.amount || 0);
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
 
   // Compute summary stats
   const totalReceived = bookings.reduce((sum, b) => {
@@ -3524,143 +3601,407 @@ function PaymentsView({ bookings = [], properties = [] }) {
       </div>
 
       {activeSubTab === 'links' ? (
-        <div style={{ backgroundColor: 'white', borderRadius: 16, border: '1px solid #E5E7EB', overflow: 'hidden', boxShadow: '0 4px 16px rgba(0,0,0,0.02)' }}>
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid #E5E7EB', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#111827' }}>Generated Payment Links</h3>
-            <span style={{ fontSize: '0.82rem', color: '#6B7280' }}>Share links directly with guests to collect payments via ICICI Bank</span>
+        <div>
+          <div style={{ marginBottom: 20 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Link2 size={24} color="#111827" />
+              <h2 style={{ margin: 0, fontSize: '1.65rem', fontWeight: 800, color: '#111827', letterSpacing: '-0.02em' }}>Payment Links</h2>
+            </div>
+            <p style={{ margin: '6px 0 0', fontSize: '0.9rem', color: '#6B7280' }}>
+              Generate custom payment links with any amount and send them via WhatsApp or Copy link.
+            </p>
           </div>
-          <div className="admin-table-responsive" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', width: '100%' }}>
-          <table className="mobile-card-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead style={{ backgroundColor: '#F9FAFB' }}>
-              <tr>
-                <th style={thStyle}>Link ID</th>
-                <th style={thStyle}>Guest Details</th>
-                <th style={thStyle}>Hotel / Purpose</th>
-                <th style={thStyle}>Amount</th>
-                <th style={thStyle}>Status</th>
-                <th style={{ ...thStyle, textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {paymentLinks.map((pl, idx) => {
-                const linkUrl = `${window.location.origin}/pay/${pl.id}`;
-                const isPaid = pl.status === 'Paid';
-                const isCopied = copiedId === pl.id;
 
-                return (
-                  <tr key={pl.id} style={{ borderBottom: idx === paymentLinks.length - 1 ? 'none' : '1px solid #E5E7EB' }}>
-                    <td data-label="Link ID" style={{ ...tdStyle, fontFamily: 'monospace', fontWeight: 600, color: '#4B5563', fontSize: '0.85rem' }}>
-                      {pl.id}
-                    </td>
-                    <td data-label="Guest" style={tdStyle}>
-                      <div style={{ fontWeight: 600, color: '#111827', textAlign: 'right' }}>{pl.customerName}</div>
-                      <div style={{ fontSize: '0.78rem', color: '#6B7280', textAlign: 'right' }}>
-                        {[pl.customerPhone, pl.customerEmail].filter(Boolean).join(' • ') || 'No contact provided'}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 24, alignItems: 'start' }}>
+            {/* Left Card: Generate Payment Link Form */}
+            <div style={{ backgroundColor: 'white', borderRadius: 16, border: '1px solid #E5E7EB', padding: 24, boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
+              <h3 style={{ margin: '0 0 20px', fontSize: '1.15rem', fontWeight: 800, color: '#111827', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ color: '#F59E0B', fontSize: '1.2rem' }}>⚡</span> Generate Payment Link
+              </h3>
+
+              <form onSubmit={handleCreateLink} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#4B5563', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                    Amount to Charge (₹) *
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', border: '1px solid #D1D5DB', borderRadius: 10, padding: '0 14px', backgroundColor: '#FFFFFF' }}>
+                    <span style={{ fontSize: '1.1rem', fontWeight: 800, color: '#DC2626', marginRight: 8 }}>₹</span>
+                    <input
+                      type="number"
+                      min="1"
+                      step="any"
+                      required
+                      value={linkForm.amount}
+                      onChange={e => setLinkForm({ ...linkForm, amount: e.target.value })}
+                      placeholder="0"
+                      style={{ width: '100%', padding: '12px 0', border: 'none', outline: 'none', fontSize: '1.15rem', fontWeight: 800, color: '#111827' }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#4B5563', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                    Customer Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={linkForm.customerName}
+                    onChange={e => setLinkForm({ ...linkForm, customerName: e.target.value })}
+                    placeholder="e.g. Rahul Sharma"
+                    style={{ width: '100%', padding: '11px 14px', borderRadius: 10, border: '1px solid #D1D5DB', fontSize: '0.92rem', outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#4B5563', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                    Phone / WhatsApp Number *
+                  </label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <div style={{ padding: '11px 12px', borderRadius: 10, border: '1px solid #D1D5DB', backgroundColor: '#F9FAFB', fontSize: '0.85rem', fontWeight: 700, color: '#111827', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center' }}>
+                      IN +91
+                    </div>
+                    <input
+                      type="tel"
+                      required
+                      value={linkForm.customerPhone}
+                      onChange={e => setLinkForm({ ...linkForm, customerPhone: e.target.value })}
+                      placeholder="10-digit mobile number"
+                      style={{ flex: 1, minWidth: 0, padding: '11px 14px', borderRadius: 10, border: '1px solid #D1D5DB', fontSize: '0.92rem', outline: 'none', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#4B5563', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                    Email Address (Receives Receipt)
+                  </label>
+                  <input
+                    type="email"
+                    value={linkForm.customerEmail}
+                    onChange={e => setLinkForm({ ...linkForm, customerEmail: e.target.value })}
+                    placeholder="e.g. customer@gmail.com"
+                    style={{ width: '100%', padding: '11px 14px', borderRadius: 10, border: '1px solid #D1D5DB', fontSize: '0.92rem', outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#4B5563', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                    Payment Purpose / Notes
+                  </label>
+                  <input
+                    type="text"
+                    value={linkForm.purpose}
+                    onChange={e => setLinkForm({ ...linkForm, purpose: e.target.value })}
+                    placeholder="e.g. Room Booking / Advance / Balance"
+                    style={{ width: '100%', padding: '11px 14px', borderRadius: 10, border: '1px solid #D1D5DB', fontSize: '0.92rem', outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={creating}
+                  style={{
+                    marginTop: 6,
+                    width: '100%',
+                    padding: '13px 20px',
+                    borderRadius: 10,
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #D9B15E 0%, #C7993C 100%)',
+                    color: '#111827',
+                    fontSize: '0.95rem',
+                    fontWeight: 800,
+                    cursor: creating ? 'not-allowed' : 'pointer',
+                    opacity: creating ? 0.7 : 1,
+                    boxShadow: '0 4px 12px rgba(199, 153, 60, 0.35)'
+                  }}
+                >
+                  {creating ? 'Generating...' : 'Generate Link ›'}
+                </button>
+              </form>
+            </div>
+
+            {/* Right Card: Generated Payment Links List */}
+            <div style={{ backgroundColor: 'white', borderRadius: 16, border: '1px solid #E5E7EB', padding: 24, boxShadow: '0 4px 20px rgba(0,0,0,0.03)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
+                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#111827' }}>Generated Payment Links</h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <button
+                    type="button"
+                    onClick={handleDeleteAllPending}
+                    disabled={deletingAllPending}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '7px 14px',
+                      borderRadius: 8,
+                      border: '1px solid #FECACA',
+                      backgroundColor: '#FEF2F2',
+                      color: '#DC2626',
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      cursor: deletingAllPending ? 'not-allowed' : 'pointer',
+                      opacity: deletingAllPending ? 0.7 : 1
+                    }}
+                  >
+                    <Trash2 size={14} />
+                    {deletingAllPending ? 'Deleting...' : 'Delete All Pending'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={fetchPaymentLinks}
+                    disabled={loadingLinks}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '7px 14px',
+                      borderRadius: 8,
+                      border: '1px solid #D1D5DB',
+                      backgroundColor: 'white',
+                      color: '#1E3A8A',
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      cursor: loadingLinks ? 'not-allowed' : 'pointer'
+                    }}
+                  >
+                    <RotateCcw size={13} />
+                    {loadingLinks ? 'Refreshing...' : 'Refresh'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Search & Filter Row */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 18 }}>
+                <div style={{ flex: 1, minWidth: 200, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 8, border: '1px solid #D1D5DB', backgroundColor: '#FFFFFF' }}>
+                  <Search size={15} color="#6B7280" />
+                  <input
+                    type="text"
+                    value={linkSearch}
+                    onChange={e => setLinkSearch(e.target.value)}
+                    placeholder="Search name, phone, #ID, Txn ID..."
+                    style={{ border: 'none', outline: 'none', width: '100%', fontSize: '0.86rem', color: '#111827' }}
+                  />
+                </div>
+                <select
+                  value={linkStatusFilter}
+                  onChange={e => setLinkStatusFilter(e.target.value)}
+                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #D1D5DB', backgroundColor: 'white', fontSize: '0.86rem', fontWeight: 500, color: '#111827', outline: 'none' }}
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="paid">Paid</option>
+                  <option value="pending">Pending</option>
+                  <option value="refunded">Refunded</option>
+                </select>
+                <select
+                  value={linkSort}
+                  onChange={e => setLinkSort(e.target.value)}
+                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #D1D5DB', backgroundColor: 'white', fontSize: '0.86rem', fontWeight: 500, color: '#111827', outline: 'none' }}
+                >
+                  <option value="newest">Newest First</option>
+                  <option value="oldest">Oldest First</option>
+                  <option value="amount_high">Highest Amount</option>
+                  <option value="amount_low">Lowest Amount</option>
+                </select>
+              </div>
+
+              {/* Stacked Payment Link Cards */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {filteredPaymentLinks.map(pl => {
+                  const linkUrl = `${window.location.origin}/pay/${pl.id}`;
+                  const isPaid = pl.status === 'Paid';
+                  const isRefunded = pl.refundStatus === 'Refunded';
+                  const isCopied = copiedId === pl.id;
+                  const waUrl = buildWhatsAppShareUrl(pl, linkUrl);
+                  let createdLabel = '';
+                  if (pl.createdAt) {
+                    try {
+                      createdLabel = format(parseISO(pl.createdAt), 'd MMM, h:mm a');
+                    } catch {
+                      createdLabel = String(pl.createdAt);
+                    }
+                  }
+
+                  return (
+                    <div
+                      key={pl.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 14,
+                        padding: '16px 18px',
+                        borderRadius: 12,
+                        border: '1px solid #E5E7EB',
+                        backgroundColor: '#FFFFFF',
+                        boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: 220 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+                          <span style={{ fontSize: '1.15rem', fontWeight: 800, color: '#111827' }}>
+                            ₹{Number(pl.amount || 0).toFixed(2)}
+                          </span>
+                          {isRefunded ? (
+                            <span style={{ padding: '2px 9px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.04em', backgroundColor: '#F5F3FF', color: '#7C3AED' }}>
+                              REFUNDED
+                            </span>
+                          ) : isPaid ? (
+                            <span style={{ padding: '2px 9px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.04em', backgroundColor: '#DCFCE7', color: '#15803D' }}>
+                              PAID
+                            </span>
+                          ) : (
+                            <span style={{ padding: '2px 9px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.04em', backgroundColor: '#FEF3C7', color: '#B45309' }}>
+                              PENDING
+                            </span>
+                          )}
+                        </div>
+
+                        <div style={{ fontSize: '0.88rem', color: '#374151', marginBottom: 2 }}>
+                          <strong style={{ color: '#111827' }}>{pl.customerName}</strong>
+                          {pl.customerPhone ? ` • ${pl.customerPhone}` : ''}
+                        </div>
+
+                        <div style={{ fontSize: '0.78rem', color: '#6B7280', lineHeight: 1.45 }}>
+                          {pl.purpose && (
+                            <span style={{ color: '#DC2626', fontWeight: 500 }}>{pl.purpose} • </span>
+                          )}
+                          <span style={{ fontFamily: 'monospace', color: '#6B7280' }}>#{pl.id}</span>
+                          {createdLabel ? ` • ${createdLabel}` : ''}
+                        </div>
+
+                        {pl.txnId && (
+                          <div style={{ fontSize: '0.78rem', color: '#DC2626', marginTop: 3, fontWeight: 600 }}>
+                            Txn ID: <span style={{ color: '#111827', fontFamily: 'monospace' }}>{pl.txnId}</span>
+                          </div>
+                        )}
                       </div>
-                    </td>
-                    <td data-label="Property" style={tdStyle}>
-                      <div style={{ fontWeight: 500, color: '#374151', fontSize: '0.88rem', textAlign: 'right' }}>{pl.hotelName || 'Sabharwal Hotel'}</div>
-                      <div style={{ fontSize: '0.78rem', color: '#6B7280', textAlign: 'right' }}>{pl.purpose || 'Hotel Accommodation'}</div>
-                    </td>
-                    <td data-label="Amount" style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
-                      <span style={{ fontSize: '1.05rem', fontWeight: 700, color: '#111827' }}>
-                        ₹{Number(pl.amount).toLocaleString('en-IN')}
-                      </span>
-                    </td>
-                    <td data-label="Status" style={tdStyle}>
-                      {pl.refundStatus === 'Refunded' ? (
-                        <span style={{ padding: '4px 10px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600, color: '#7C3AED', backgroundColor: '#F5F3FF', border: '1px solid #DDD6FE' }}>
-                          Refunded {pl.refundAmount ? `₹${Number(pl.refundAmount).toLocaleString('en-IN')}` : ''}
-                        </span>
-                      ) : pl.refundStatus === 'Partially Refunded' ? (
-                        <span style={{ padding: '4px 10px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600, color: '#9333EA', backgroundColor: '#FAF5FF', border: '1px solid #E9D5FF' }}>
-                          Partially Refunded
-                        </span>
-                      ) : isPaid ? (
-                        <span style={{ padding: '4px 10px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600, color: '#059669', backgroundColor: '#ECFDF5' }}>
-                          Paid Online
-                        </span>
-                      ) : (
-                        <span style={{ padding: '4px 10px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600, color: '#D97706', backgroundColor: '#FEF3C7' }}>
-                          Pending Payment
-                        </span>
-                      )}
-                    </td>
-                    <td className="actions-cell" style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      {isPaid && pl.refundStatus !== 'Refunded' && (
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <button
-                          onClick={() => handleOpenRefundModal(pl, 'link')}
-                          title="Initiate refund via ICICI Orange PG"
+                          type="button"
+                          onClick={() => copyToClipboard(linkUrl, pl.id)}
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: 5,
-                            padding: '6px 12px',
-                            borderRadius: 6,
+                            padding: '7px 12px',
+                            borderRadius: 8,
+                            border: isCopied ? '1px solid #86EFAC' : '1px solid #E5E7EB',
+                            backgroundColor: isCopied ? '#ECFDF5' : '#F9FAFB',
+                            color: isCopied ? '#15803D' : '#374151',
                             fontSize: '0.8rem',
                             fontWeight: 600,
-                            backgroundColor: '#FEF2F2',
-                            color: '#DC2626',
-                            border: '1px solid #FECACA',
-                            cursor: 'pointer',
-                            marginRight: 8
+                            cursor: 'pointer'
                           }}
                         >
-                          <RotateCcw size={13} />
-                          Refund
+                          {isCopied ? <Check size={13} /> : <Copy size={13} />}
+                          {isCopied ? 'Copied' : 'Copy'}
                         </button>
-                      )}
-                      <button
-                        onClick={() => copyToClipboard(linkUrl, pl.id)}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          fontSize: '0.8rem',
-                          fontWeight: 600,
-                          backgroundColor: isCopied ? '#ECFDF5' : '#F3F4F6',
-                          color: isCopied ? '#059669' : '#374151',
-                          border: isCopied ? '1px solid #A7F3D0' : '1px solid #D1D5DB',
-                          cursor: 'pointer',
-                          marginRight: 8
-                        }}
-                      >
-                        {isCopied ? <Check size={14} /> : <Copy size={14} />}
-                        {isCopied ? 'Copied!' : 'Copy Link'}
-                      </button>
-                      <a
-                        href={`/pay/${pl.id}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        title="Open payment page"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          padding: '6px 8px',
-                          borderRadius: 6,
-                          color: '#6B7280',
-                          backgroundColor: '#F3F4F6',
-                          border: '1px solid #D1D5DB',
-                          textDecoration: 'none'
-                        }}
-                      >
-                        <ExternalLink size={14} />
-                      </a>
-                    </td>
-                  </tr>
-                );
-              })}
-              {paymentLinks.length === 0 && (
-                <tr>
-                  <td colSpan="6" style={{ padding: '48px 24px', textAlign: 'center', color: '#6B7280' }}>
-                    No payment links created yet. Click "+ Create Payment Link" above to send a payment link to a guest.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            padding: '7px 12px',
+                            borderRadius: 8,
+                            border: '1px solid #BBF7D0',
+                            backgroundColor: '#ECFDF5',
+                            color: '#15803D',
+                            fontSize: '0.8rem',
+                            fontWeight: 700,
+                            textDecoration: 'none'
+                          }}
+                        >
+                          <Send size={13} />
+                          WhatsApp
+                        </a>
+
+                        <a
+                          href={`/pay/${pl.id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            padding: '7px 12px',
+                            borderRadius: 8,
+                            border: '1px solid #FDE68A',
+                            backgroundColor: '#FFFBEB',
+                            color: '#B45309',
+                            fontSize: '0.8rem',
+                            fontWeight: 700,
+                            textDecoration: 'none'
+                          }}
+                        >
+                          Open <ExternalLink size={12} />
+                        </a>
+
+                        {isPaid && !isRefunded ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenRefundModal(pl, 'link')}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              padding: '7px 12px',
+                              borderRadius: 8,
+                              border: '1px solid #FECACA',
+                              backgroundColor: '#FEF2F2',
+                              color: '#DC2626',
+                              fontSize: '0.8rem',
+                              fontWeight: 700,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <RotateCcw size={13} />
+                            Refund
+                          </button>
+                        ) : !isPaid ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePaymentLink(pl.id)}
+                            disabled={deletingLinkId === pl.id}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              padding: '7px 12px',
+                              borderRadius: 8,
+                              border: '1px solid #FECACA',
+                              backgroundColor: '#FEF2F2',
+                              color: '#DC2626',
+                              fontSize: '0.8rem',
+                              fontWeight: 700,
+                              cursor: deletingLinkId === pl.id ? 'not-allowed' : 'pointer'
+                            }}
+                          >
+                            <Trash2 size={13} />
+                            {deletingLinkId === pl.id ? '...' : 'Delete'}
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {filteredPaymentLinks.length === 0 && (
+                  <div style={{ padding: '40px 20px', textAlign: 'center', color: '#6B7280', border: '1px dashed #D1D5DB', borderRadius: 12 }}>
+                    {paymentLinks.length === 0
+                      ? 'No payment links created yet. Use the form on the left to generate your first payment link.'
+                      : 'No payment links match your search or filter.'}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       ) : (
