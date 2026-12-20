@@ -4252,8 +4252,27 @@ function PaymentsView({ bookings = [], properties = [] }) {
                 }
               }
 
-              // Compute clean order reference
-              const orderId = b.id ? (b.id.toString().startsWith('#') ? b.id : `#ORD_${b.id.toString().substring(0, 8)}`) : `#ORD_${idx + 101}`;
+              // Compute clean order reference (#PAID_HSR_008 / #UNPAID_HSR_008)
+              const orderId = (() => {
+                const id = b?.id;
+                if (id == null || id === '') return `#UNPAID_HSH_${String(idx + 101)}`;
+                const raw = String(id).replace(/^#/, '');
+                const numPart = /^\d+$/.test(raw) ? raw.padStart(3, '0') : raw.substring(0, 8).toUpperCase();
+                const status = String(b?.status || '').toLowerCase();
+                const method = String(b?.paymentMethod || '').toLowerCase();
+                const isPaid = !(status.includes('unpaid') || status.includes('pay at desk') || status.includes('pending')) &&
+                  (status.includes('paid') || method.includes('online') || method.includes('icici') || method.includes('gateway') || method.includes('upi') || method.includes('card'));
+                const lowerName = String(b?.hotelName || '').trim().toLowerCase();
+                let propCode = 'HSH';
+                if (lowerName.includes('residency')) propCode = 'HSR';
+                else if (lowerName.includes('viceroy')) propCode = 'HSV';
+                else if (lowerName.includes('inn')) propCode = 'HSI';
+                else {
+                  const words = lowerName.split(/\s+/).filter(Boolean);
+                  propCode = words.length === 0 ? 'HSH' : (words.length === 1 ? words[0].slice(0, 3).toUpperCase() : words.map(w => w[0]).join('').slice(0, 4).toUpperCase());
+                }
+                return `#${isPaid ? 'PAID' : 'UNPAID'}_${propCode}_${numPart}`;
+              })();
 
               return (
                 <tr key={b.id || idx} style={{ borderBottom: idx === filteredBookings.length - 1 ? 'none' : '1px solid #E5E7EB' }}>
