@@ -7,7 +7,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import db, { dbPath, dataDir as dbDataDir } from './db.js';
 import { sendBookingConfirmationEmail, sendPaymentLinkEmail, getMailTransporter } from './emailService.js';
-import { sendBookingConfirmationWhatsApp } from './whatsappService.js';
+import { sendBookingConfirmationWhatsApp, sendPaymentLinkWhatsApp } from './whatsappService.js';
 import { createResetOtp, verifyAndConsumeOtp, sendResetAlertNotifications } from './passwordResetService.js';
 import { initiateSale, verifyCallbackHash, checkTransactionStatus, checkIciciPaymentStatus, refundTransaction, getConfig } from './iciciPgService.js';
 import { 
@@ -991,6 +991,18 @@ app.post('/api/payment-links', async (req, res) => {
       }, paymentUrl);
     }
 
+    let whatsappStatus = null;
+    if (customerPhone && customerPhone.trim()) {
+      whatsappStatus = await sendPaymentLinkWhatsApp({
+        id: linkId,
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        hotelName: hotelName || 'Sabharwal Hotel',
+        amount: Number(amount),
+        purpose: purpose ? purpose.trim() : 'Hotel Accommodation / Services Payment'
+      }, paymentUrl);
+    }
+
     res.json({
       success: true,
       linkId,
@@ -998,7 +1010,9 @@ app.post('/api/payment-links', async (req, res) => {
       customerName,
       amount: Number(amount),
       emailSent: Boolean(emailStatus?.success),
-      emailError: emailStatus && !emailStatus.success ? (emailStatus.reason || emailStatus.error) : null
+      emailError: emailStatus && !emailStatus.success ? (emailStatus.reason || emailStatus.error) : null,
+      whatsappSent: Boolean(whatsappStatus?.success),
+      whatsappError: whatsappStatus && !whatsappStatus.success ? (whatsappStatus.reason || whatsappStatus.error) : null
     });
   } catch (err) {
     console.error('[PaymentLinks] Error creating link:', err);
@@ -1011,6 +1025,31 @@ app.get('/api/payment-links', (req, res) => {
   try {
     const links = db.prepare('SELECT * FROM payment_links ORDER BY createdAt DESC').all();
     res.json({ success: true, links });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Send or resend a Payment Link via WhatsApp (Interakt)
+app.post('/api/payment-links/:linkId/send-whatsapp', async (req, res) => {
+  try {
+    const link = db.prepare('SELECT * FROM payment_links WHERE id = ?').get(req.params.linkId);
+    if (!link) {
+      return res.status(404).json({ error: 'Payment link not found.' });
+    }
+    const targetPhone = (req.body?.phone || link.customerPhone || '').trim();
+    if (!targetPhone) {
+      return res.status(400).json({ error: 'No phone number provided for this payment link.' });
+    }
+    const host = req.get('host');
+    const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
+    const paymentUrl = `${protocol}://${host}/pay/${link.id}`;
+
+    const result = await sendPaymentLinkWhatsApp({ ...link, customerPhone: targetPhone }, paymentUrl);
+    if (!result.success) {
+      return res.status(400).json({ error: result.reason || result.error || 'Failed to send WhatsApp message.' });
+    }
+    res.json({ success: true, message: `Payment link sent via WhatsApp to ${targetPhone}` });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

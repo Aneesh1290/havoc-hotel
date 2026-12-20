@@ -3386,9 +3386,12 @@ function PaymentsView({ bookings = [], properties = [] }) {
         const emailNote = data.emailSent
           ? '\n\nEmail also sent to customer.'
           : (linkForm.customerEmail ? `\n\nNote: Email could not be sent (${data.emailError || 'SMTP not configured'}).` : '');
+        const waNote = data.whatsappSent
+          ? '\nWhatsApp payment link sent directly via Interakt!'
+          : (linkForm.customerPhone ? `\nNote: WhatsApp could not be sent (${data.whatsappError || 'Interakt not configured'}).` : '');
         if (navigator.clipboard && data.paymentUrl) {
           navigator.clipboard.writeText(data.paymentUrl);
-          alert('Payment link created and copied to clipboard!\n\n' + data.paymentUrl + emailNote);
+          alert('Payment link created and copied to clipboard!\n\n' + data.paymentUrl + emailNote + waNote);
         }
       } else {
         alert(data.error || 'Failed to create payment link.');
@@ -5901,6 +5904,7 @@ function PasswordResetAlertSettings() {
 function WhatsAppNotificationSettings() {
   const [interaktApiKey, setInteraktApiKey] = useState('');
   const [bookingTemplate, setBookingTemplate] = useState('hotel_booking_confirmation');
+  const [paymentTemplate, setPaymentTemplate] = useState('havoc_payment_link');
   const [languageCode, setLanguageCode] = useState('en');
   const [testPhone, setTestPhone] = useState('');
   const [status, setStatus] = useState({ type: '', text: '' });
@@ -5913,6 +5917,7 @@ function WhatsAppNotificationSettings() {
       .then(data => {
         if (data.interaktApiKey) setInteraktApiKey(data.interaktApiKey);
         if (data.interaktBookingTemplate) setBookingTemplate(data.interaktBookingTemplate);
+        if (data.interaktPaymentTemplate) setPaymentTemplate(data.interaktPaymentTemplate);
         if (data.interaktLanguageCode) setLanguageCode(data.interaktLanguageCode);
       })
       .catch(() => {});
@@ -5934,6 +5939,7 @@ function WhatsAppNotificationSettings() {
       await Promise.all([
         saveSetting('interaktApiKey', interaktApiKey.trim()),
         saveSetting('interaktBookingTemplate', bookingTemplate.trim() || 'hotel_booking_confirmation'),
+        saveSetting('interaktPaymentTemplate', paymentTemplate.trim() || 'havoc_payment_link'),
         saveSetting('interaktLanguageCode', languageCode.trim() || 'en')
       ]);
       setStatus({ type: 'success', text: 'WhatsApp (Interakt) settings saved successfully!' });
@@ -6017,6 +6023,16 @@ function WhatsAppNotificationSettings() {
               value={bookingTemplate}
               onChange={e => setBookingTemplate(e.target.value)}
               placeholder="hotel_booking_confirmation"
+              style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>Payment Link Template</label>
+            <input
+              type="text"
+              value={paymentTemplate}
+              onChange={e => setPaymentTemplate(e.target.value)}
+              placeholder="havoc_payment_link"
               style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }}
             />
           </div>

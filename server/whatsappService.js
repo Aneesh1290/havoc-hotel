@@ -168,3 +168,39 @@ export async function sendBookingConfirmationWhatsApp(booking) {
     ]
   });
 }
+
+/**
+ * Send Payment Link WhatsApp message using Interakt template `havoc_payment_link`.
+ * Template body:
+ *  Hi {{1}}!
+ *  Here is your secure payment link for {{2}}:
+ *  • Amount Due: ₹{{3}}
+ *  • Payment Link: {{4}}
+ *  Tap the link above to complete your payment online.
+ */
+export async function sendPaymentLinkWhatsApp(link, paymentUrl) {
+  if (!link || !link.customerPhone) {
+    console.log('[WhatsAppService] Skipped payment link WhatsApp: No phone provided.');
+    return { success: false, reason: 'No phone number provided' };
+  }
+
+  const { paymentLinkTemplate, languageCode } = getInteraktConfig();
+  const amountValue = Number(link.amount || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+  const purposeLabel = link.purpose || link.hotelName || 'Hotel Sabharwal Hospitality';
+
+  return sendWhatsAppTemplate({
+    phone: link.customerPhone,
+    templateName: paymentLinkTemplate,
+    languageCode,
+    callbackData: `payment_link_${link.id || 'new'}`,
+    bodyValues: [
+      link.customerName || 'Guest',
+      purposeLabel,
+      amountValue,
+      paymentUrl
+    ]
+  });
+}
