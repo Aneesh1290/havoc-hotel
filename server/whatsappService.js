@@ -85,6 +85,7 @@ export async function sendWhatsAppTemplate({
   templateName,
   languageCode = 'en',
   bodyValues = [],
+  buttonValues = null,
   callbackData = 'havoc_hotels'
 }) {
   const { apiKey } = getInteraktConfig();
@@ -99,16 +100,21 @@ export async function sendWhatsAppTemplate({
     return { success: false, reason: 'Invalid phone number' };
   }
 
+  const templatePayload = {
+    name: templateName,
+    languageCode,
+    bodyValues: bodyValues.map(v => String(v ?? ''))
+  };
+  if (buttonValues && typeof buttonValues === 'object') {
+    templatePayload.buttonValues = buttonValues;
+  }
+
   const payload = {
     countryCode: parsed.countryCode,
     phoneNumber: parsed.phoneNumber,
     callbackData,
     type: 'Template',
-    template: {
-      name: templateName,
-      languageCode,
-      bodyValues: bodyValues.map(v => String(v ?? ''))
-    }
+    template: templatePayload
   };
 
   try {

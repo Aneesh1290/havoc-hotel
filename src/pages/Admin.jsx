@@ -5784,7 +5784,7 @@ function PasswordResetAlertSettings() {
   const [phone1, setPhone1] = useState('');
   const [phone2, setPhone2] = useState('');
   const [interaktApiKey, setInteraktApiKey] = useState('');
-  const [interaktTemplate, setInteraktTemplate] = useState('password_reset_alert');
+  const [interaktTemplate, setInteraktTemplate] = useState('account_otp_code');
   const [status, setStatus] = useState({ type: '', text: '' });
   const [saving, setSaving] = useState(false);
 
@@ -5825,7 +5825,7 @@ function PasswordResetAlertSettings() {
         saveSetting('resetAlertEmails', emails),
         saveSetting('resetAlertPhones', phones),
         saveSetting('interaktApiKey', interaktApiKey.trim()),
-        saveSetting('interaktResetTemplate', interaktTemplate.trim() || 'password_reset_alert')
+        saveSetting('interaktResetTemplate', interaktTemplate.trim() || 'account_otp_code')
       ]);
       setStatus({ type: 'success', text: 'Password reset alert contacts saved successfully!' });
     } catch {
@@ -5889,7 +5889,7 @@ function PasswordResetAlertSettings() {
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>Interakt Template Name</label>
-            <input type="text" value={interaktTemplate} onChange={e => setInteraktTemplate(e.target.value)} placeholder="password_reset_alert" style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }} />
+            <input type="text" value={interaktTemplate} onChange={e => setInteraktTemplate(e.target.value)} placeholder="account_otp_code" style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }} />
           </div>
         </div>
 

@@ -261,21 +261,25 @@ export async function sendResetAlertNotifications({
     ? (userPhone ? [userPhone] : [])
     : phones;
 
-  const templateName = getSettingValue('interaktResetTemplate', 'password_reset_alert');
+  // WhatsApp routing (Interakt Authentication OTP template with Copy Code button):
+  // - Guest OTP goes to the customer's registered phone number (if present).
+  // - Staff/Admin OTP goes to the 2 designated admin alert phone numbers.
+  const templateName = getSettingValue('interaktResetTemplate', 'account_otp_code');
   const languageCode = getSettingValue('interaktLanguageCode', 'en') || 'en';
   const phoneResults = [];
-  for (const phone of targetPhones) {
-    const bodyValues = isOtpEvent
-      ? [displayName, String(identifier), String(otp || ''), timestamp]
-      : [displayName, String(identifier), 'Password Changed', timestamp];
-    const r = await sendWhatsAppTemplate({
-      phone,
-      templateName,
-      languageCode,
-      bodyValues,
-      callbackData: `password_reset_${accountType}`
-    });
-    phoneResults.push({ phone, ...r });
+  if (isOtpEvent && otp) {
+    for (const phone of targetPhones) {
+      const otpStr = String(otp);
+      const r = await sendWhatsAppTemplate({
+        phone,
+        templateName,
+        languageCode,
+        bodyValues: [otpStr],
+        buttonValues: { '0': [otpStr] },
+        callbackData: `password_reset_${accountType}`
+      });
+      phoneResults.push({ phone, ...r });
+    }
   }
 
   return {
