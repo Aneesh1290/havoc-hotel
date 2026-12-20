@@ -1574,7 +1574,7 @@ app.post('/api/guests/forgot-password', async (req, res) => {
     return res.status(400).json({ error: 'Please enter your registered email address.' });
   }
   try {
-    const user = db.prepare('SELECT id, email FROM guests WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
+    const user = db.prepare('SELECT id, email, phone FROM guests WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
     if (!user) {
       return res.status(404).json({ error: 'No account found with this email address.' });
     }
@@ -1583,13 +1583,14 @@ app.post('/api/guests/forgot-password', async (req, res) => {
     const alertResult = await sendResetAlertNotifications({
       accountType: 'guest',
       identifier: user.email,
+      userPhone: user.phone || null,
       otp,
       eventType: 'OTP_REQUESTED',
       ipAddress
     });
     res.json({
       success: true,
-      message: 'A 6-digit verification code has been sent to your email and designated alert contacts.',
+      message: 'A 6-digit verification code has been sent to your registered email and WhatsApp number.',
       alertSummary: alertResult
     });
   } catch (error) {
@@ -1616,6 +1617,7 @@ app.post('/api/guests/reset-password', async (req, res) => {
     await sendResetAlertNotifications({
       accountType: 'guest',
       identifier: user.email,
+      userPhone: user.phone || null,
       eventType: 'PASSWORD_RESET_COMPLETED',
       ipAddress
     });

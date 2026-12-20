@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import bcrypt from 'bcrypt';
 import db from './db.js';
 import { getMailTransporter } from './emailService.js';
+import { sendWhatsAppTemplate } from './whatsappService.js';
 
 function getSettingValue(key, fallback = null) {
   try {
@@ -165,13 +166,14 @@ export function verifyAndConsumeOtp(accountType, identifier, otp) {
 export async function sendResetAlertNotifications({
   accountType,
   identifier,
+  userPhone = null,
   otp = null,
   eventType = 'OTP_REQUESTED',
   ipAddress = 'Unknown'
 }) {
   const { emails, phones } = getResetAlertRecipients();
   const timestamp = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-  const roleLabel = accountType === 'admin' ? 'Admin' : 'Guest';
+  const roleLabel = accountType === 'admin' ? 'Staff/Admin' : 'Customer';
   const isOtpEvent = eventType === 'OTP_REQUESTED';
 
   const subject = isOtpEvent
@@ -210,12 +212,21 @@ export async function sendResetAlertNotifications({
     ? `Security Alert: ${roleLabel} password reset requested for ${identifier}. Code: ${otp || 'N/A'} (valid 15 mins). Time: ${timestamp} IST. IP: ${ipAddress}.`
     : `Security Alert: ${roleLabel} password was successfully reset for ${identifier}. Time: ${timestamp} IST. IP: ${ipAddress}.`;
 
-  // Collect unique email recipients (2 designated + guest's own email if applicable)
-  const recipientSet = new Set(emails.map(e => e.toLowerCase()));
-  if (accountType === 'guest' && identifier && identifier.includes('@')) {
-    recipientSet.add(String(identifier).trim().toLowerCase());
+  // Email routing:
+  // - Guest OTP requests go to the guest's own email.
+  // - Staff/Admin OTP requests (and completion alerts) go to the 2 designated admin emails.
+  const emailRecipientSet = new Set();
+  if (accountType === 'guest') {
+    if (identifier && identifier.includes('@')) {
+      emailRecipientSet.add(String(identifier).trim().toLowerCase());
+    }
+    if (!isOtpEvent) {
+      emails.forEach(e => emailRecipientSet.add(e.toLowerCase()));
+    }
+  } else {
+    emails.forEach(e => emailRecipientSet.add(e.toLowerCase()));
   }
-  const emailRecipients = Array.from(recipientSet);
+  const emailRecipients = Array.from(emailRecipientSet);
 
   const mailConfig = getMailTransporter();
   const emailResults = [];
@@ -241,14 +252,27 @@ export async function sendResetAlertNotifications({
     console.warn(`[PasswordReset] Email alert skipped (SMTP configured: ${!!mailConfig}, recipients: ${emailRecipients.length}).`);
   }
 
-  // WhatsApp alerts to the 2 designated phone numbers
+  // WhatsApp routing:
+  // - Guest OTP goes to the customer's registered phone number (if present).
+  // - Staff/Admin OTP & completion alerts go to the 2 designated admin alert phone numbers.
+  const targetPhones = accountType === 'guest'
+    ? (userPhone ? [userPhone] : [])
+    : phones;
+
   const templateName = getSettingValue('interaktResetTemplate', 'password_reset_alert');
+  const languageCode = getSettingValue('interaktLanguageCode', 'en') || 'en';
   const phoneResults = [];
-  for (const phone of phones) {
+  for (const phone of targetPhones) {
     const bodyValues = isOtpEvent
       ? [roleLabel, String(identifier), String(otp || ''), timestamp]
       : [roleLabel, String(identifier), 'Password Changed', timestamp];
-    const r = await sendInteraktAlert(phone, templateName, bodyValues);
+    const r = await sendWhatsAppTemplate({
+      phone,
+      templateName,
+      languageCode,
+      bodyValues,
+      callbackData: `password_reset_${accountType}`
+    });
     phoneResults.push({ phone, ...r });
   }
 
