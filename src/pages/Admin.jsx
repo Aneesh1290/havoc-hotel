@@ -5379,6 +5379,8 @@ function SettingsView() {
 
         <PasswordResetAlertSettings />
 
+        <WhatsAppNotificationSettings />
+
         <AdminCredentialsForm />
       </div>
     </>
@@ -5882,6 +5884,176 @@ function PasswordResetAlertSettings() {
           {saving ? 'Saving...' : 'Save Reset Alert Contacts'}
         </button>
       </form>
+    </div>
+  );
+}
+
+function WhatsAppNotificationSettings() {
+  const [interaktApiKey, setInteraktApiKey] = useState('');
+  const [bookingTemplate, setBookingTemplate] = useState('hotel_booking_confirmation');
+  const [languageCode, setLanguageCode] = useState('en');
+  const [testPhone, setTestPhone] = useState('');
+  const [status, setStatus] = useState({ type: '', text: '' });
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/settings')
+      .then(r => r.json())
+      .then(data => {
+        if (data.interaktApiKey) setInteraktApiKey(data.interaktApiKey);
+        if (data.interaktBookingTemplate) setBookingTemplate(data.interaktBookingTemplate);
+        if (data.interaktLanguageCode) setLanguageCode(data.interaktLanguageCode);
+      })
+      .catch(() => {});
+  }, []);
+
+  const saveSetting = async (key, value) => {
+    await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, value })
+    });
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setStatus({ type: '', text: '' });
+    try {
+      await Promise.all([
+        saveSetting('interaktApiKey', interaktApiKey.trim()),
+        saveSetting('interaktBookingTemplate', bookingTemplate.trim() || 'hotel_booking_confirmation'),
+        saveSetting('interaktLanguageCode', languageCode.trim() || 'en')
+      ]);
+      setStatus({ type: 'success', text: 'WhatsApp (Interakt) settings saved successfully!' });
+    } catch {
+      setStatus({ type: 'error', text: 'Failed to save WhatsApp settings.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSendTest = async () => {
+    if (!testPhone.trim()) {
+      setStatus({ type: 'error', text: 'Enter a phone number to send a test booking confirmation.' });
+      return;
+    }
+    setTesting(true);
+    setStatus({ type: '', text: '' });
+    try {
+      const res = await fetch('/api/whatsapp/test-booking', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: testPhone.trim() })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStatus({ type: 'success', text: data.message || 'Test WhatsApp booking confirmation sent!' });
+      } else {
+        setStatus({ type: 'error', text: data.error || 'Failed to send test WhatsApp message.' });
+      }
+    } catch {
+      setStatus({ type: 'error', text: 'Error sending test WhatsApp message.' });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <div style={{ backgroundColor: 'white', borderRadius: 16, border: '1px solid #E5E7EB', padding: 32 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+        <div>
+          <h3 style={{ fontSize: '1.2rem', fontWeight: 600, color: '#111827', margin: 0 }}>WhatsApp Notifications (Interakt)</h3>
+          <p style={{ color: '#6B7280', fontSize: '0.85rem', marginTop: 4 }}>
+            Automatically send booking confirmation messages via Interakt using template <code>hotel_booking_confirmation</code>.
+          </p>
+        </div>
+        <div style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: '#DCFCE7', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#15803D' }}>
+          <Send size={20} />
+        </div>
+      </div>
+
+      {status.text && (
+        <div style={{
+          padding: '10px 14px',
+          borderRadius: 8,
+          backgroundColor: status.type === 'success' ? '#ECFDF5' : '#FEE2E2',
+          color: status.type === 'success' ? '#065F46' : '#B91C1C',
+          marginBottom: 20,
+          fontSize: '0.85rem'
+        }}>
+          {status.text}
+        </div>
+      )}
+
+      <form onSubmit={handleSave}>
+        <div style={{ marginBottom: 16 }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>Interakt API Key</label>
+          <input
+            type="password"
+            value={interaktApiKey}
+            onChange={e => setInteraktApiKey(e.target.value)}
+            placeholder="Paste your Interakt Basic Auth API Key (or set INTERAKT_API_KEY env var)"
+            style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }}
+          />
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 16 }}>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>Booking Confirmation Template</label>
+            <input
+              type="text"
+              value={bookingTemplate}
+              onChange={e => setBookingTemplate(e.target.value)}
+              placeholder="hotel_booking_confirmation"
+              style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>Language Code</label>
+            <input
+              type="text"
+              value={languageCode}
+              onChange={e => setLanguageCode(e.target.value)}
+              placeholder="en"
+              style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }}
+            />
+          </div>
+        </div>
+
+        <div style={{ backgroundColor: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 10, padding: '12px 16px', marginBottom: 20, fontSize: '0.8rem', color: '#4B5563', lineHeight: 1.6 }}>
+          <strong>Template body variables sent:</strong><br />
+          <code>{'{{1}}'}</code> Guest Name &nbsp;•&nbsp;
+          <code>{'{{2}}'}</code> Booking ID (<code>#ORD-0008</code>) &nbsp;•&nbsp;
+          <code>{'{{3}}'}</code> Hotel Name &nbsp;•&nbsp;
+          <code>{'{{4}}'}</code> Check-in Date &nbsp;•&nbsp;
+          <code>{'{{5}}'}</code> Check-out Date &nbsp;•&nbsp;
+          <code>{'{{6}}'}</code> Total Amount
+        </div>
+
+        <button type="submit" disabled={saving} style={{ backgroundColor: '#15803D', color: 'white', padding: '10px 24px', border: 'none', borderRadius: 8, fontWeight: 600, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1 }}>
+          {saving ? 'Saving...' : 'Save WhatsApp Settings'}
+        </button>
+      </form>
+
+      <div style={{ marginTop: 24, paddingTop: 20, borderTop: '1px solid #E5E7EB', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+        <input
+          type="tel"
+          value={testPhone}
+          onChange={e => setTestPhone(e.target.value)}
+          placeholder="Test phone e.g. +91 9876543210"
+          style={{ flex: 1, minWidth: 220, padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }}
+        />
+        <button
+          type="button"
+          onClick={handleSendTest}
+          disabled={testing}
+          style={{ backgroundColor: '#0A192F', color: 'white', padding: '10px 20px', border: 'none', borderRadius: 8, fontWeight: 600, cursor: testing ? 'not-allowed' : 'pointer', opacity: testing ? 0.7 : 1 }}
+        >
+          {testing ? 'Sending Test...' : 'Send Test Confirmation'}
+        </button>
+      </div>
     </div>
   );
 }

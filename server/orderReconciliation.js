@@ -1,6 +1,7 @@
 import db from './db.js';
 import { checkTransactionStatus } from './iciciPgService.js';
 import { sendBookingConfirmationEmail } from './emailService.js';
+import { sendBookingConfirmationWhatsApp } from './whatsappService.js';
 
 /**
  * Log Gateway callbacks and S2S Advice into audit table (Zero-Drop)
@@ -378,6 +379,19 @@ export function confirmOrderUnified({
         notes,
         paymentMethod: `ICICI PG (${paymentMode || 'Online'})`
       }).catch(e => console.error('[OrderReconciliation] Email dispatch error:', e));
+    }
+
+    // Send asynchronous WhatsApp booking confirmation if phone provided
+    if (guestPhone) {
+      sendBookingConfirmationWhatsApp({
+        id: bookingId,
+        name: guestName,
+        phone: guestPhone,
+        hotelName,
+        checkIn,
+        checkOut,
+        amount: finalAmount
+      }).catch(e => console.error('[OrderReconciliation] WhatsApp dispatch error:', e));
     }
 
     console.log(`[OrderReconciliation] Successfully confirmed reservation #${bookingId} for merchantTxnNo: ${cleanMerchantTxn}`);

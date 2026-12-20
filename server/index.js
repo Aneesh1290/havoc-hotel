@@ -7,6 +7,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import db, { dbPath, dataDir as dbDataDir } from './db.js';
 import { sendBookingConfirmationEmail, sendPaymentLinkEmail, getMailTransporter } from './emailService.js';
+import { sendBookingConfirmationWhatsApp } from './whatsappService.js';
 import { createResetOtp, verifyAndConsumeOtp, sendResetAlertNotifications } from './passwordResetService.js';
 import { initiateSale, verifyCallbackHash, checkTransactionStatus, checkIciciPaymentStatus, refundTransaction, getConfig } from './iciciPgService.js';
 import { 
@@ -541,6 +542,21 @@ app.post('/api/bookings', async (req, res) => {
         paymentMethod: paymentMethod || 'Pay at Desk'
       }).catch(err => {
         console.error('[EmailService] Async email sending error:', err);
+      });
+    }
+
+    // Send WhatsApp booking confirmation asynchronously (won't block or fail response)
+    if (phone) {
+      sendBookingConfirmationWhatsApp({
+        id: bookingId,
+        name,
+        phone,
+        hotelName,
+        checkIn,
+        checkOut,
+        amount
+      }).catch(err => {
+        console.error('[WhatsAppService] Async WhatsApp sending error:', err);
       });
     }
 
@@ -1388,6 +1404,31 @@ app.delete('/api/offers/:id', (req, res) => {
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// Test sending a Booking Confirmation WhatsApp message via Interakt
+app.post('/api/whatsapp/test-booking', async (req, res) => {
+  const { phone, name } = req.body || {};
+  if (!phone) {
+    return res.status(400).json({ error: 'Phone number is required.' });
+  }
+  try {
+    const result = await sendBookingConfirmationWhatsApp({
+      id: 9999,
+      name: name || 'Test Guest',
+      phone,
+      hotelName: 'Hotel Sabharwal Residency',
+      checkIn: new Date().toISOString(),
+      checkOut: new Date(Date.now() + 86400000).toISOString(),
+      amount: 2048
+    });
+    if (!result.success) {
+      return res.status(400).json({ error: result.reason || result.error || 'Failed to send WhatsApp test message.' });
+    }
+    res.json({ success: true, message: `Test booking confirmation sent to ${phone}` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
