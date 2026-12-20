@@ -7,6 +7,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import db, { dbPath, dataDir as dbDataDir } from './db.js';
 import { sendBookingConfirmationEmail, getMailTransporter } from './emailService.js';
+import { createResetOtp, verifyAndConsumeOtp, sendResetAlertNotifications } from './passwordResetService.js';
 import { initiateSale, verifyCallbackHash, checkTransactionStatus, checkIciciPaymentStatus, refundTransaction, getConfig } from './iciciPgService.js';
 import { 
   logGatewayAdvice, 
@@ -200,6 +201,71 @@ app.delete('/api/admin/users/:id', (req, res) => {
 
     db.prepare('DELETE FROM admins WHERE id = ?').run(id);
     res.json({ success: true, message: 'User deleted successfully' });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/admin/forgot-password', async (req, res) => {
+  const { username } = req.body;
+  const cleanUser = String(username || '').trim();
+  if (!cleanUser) {
+    return res.status(400).json({ error: 'Username is required.' });
+  }
+  try {
+    const admin = db.prepare('SELECT id, username FROM admins WHERE LOWER(username) = LOWER(?)').get(cleanUser);
+    if (!admin) {
+      return res.status(404).json({ error: 'No admin account found with that username.' });
+    }
+    const { otp } = createResetOtp('admin', admin.username);
+    const ipAddress = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'Unknown';
+    const alertResult = await sendResetAlertNotifications({
+      accountType: 'admin',
+      identifier: admin.username,
+      otp,
+      eventType: 'OTP_REQUESTED',
+      ipAddress
+    });
+    res.json({
+      success: true,
+      message: 'A 6-digit verification code has been sent to the designated alert emails and phone numbers.',
+      alertSummary: alertResult
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/admin/reset-password', async (req, res) => {
+  const { username, otp, newPassword } = req.body;
+  const cleanUser = String(username || '').trim();
+  if (!cleanUser || !otp || !newPassword) {
+    return res.status(400).json({ error: 'Username, reset code, and new password are required.' });
+  }
+  if (String(newPassword).length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+  }
+  try {
+    const admin = db.prepare('SELECT id, username FROM admins WHERE LOWER(username) = LOWER(?)').get(cleanUser);
+    if (!admin) {
+      return res.status(404).json({ error: 'No admin account found with that username.' });
+    }
+    const check = verifyAndConsumeOtp('admin', admin.username, otp);
+    if (!check.valid) {
+      return res.status(400).json({ error: check.error });
+    }
+    const hash = bcrypt.hashSync(newPassword, 10);
+    db.prepare('UPDATE admins SET password_hash = ? WHERE id = ?').run(hash, admin.id);
+
+    const ipAddress = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'Unknown';
+    await sendResetAlertNotifications({
+      accountType: 'admin',
+      identifier: admin.username,
+      eventType: 'PASSWORD_RESET_COMPLETED',
+      ipAddress
+    });
+
+    res.json({ success: true, message: 'Admin password reset successfully. You can now sign in.' });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -1347,15 +1413,59 @@ app.post('/api/guests/login', (req, res) => {
   }
 });
 
-app.post('/api/guests/reset-password', (req, res) => {
-  const { email, newPassword } = req.body;
+app.post('/api/guests/forgot-password', async (req, res) => {
+  const { email } = req.body;
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) {
+    return res.status(400).json({ error: 'Please enter your registered email address.' });
+  }
   try {
-    const user = db.prepare('SELECT * FROM guests WHERE LOWER(email) = LOWER(?)').get(email);
+    const user = db.prepare('SELECT id, email FROM guests WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
     if (!user) {
       return res.status(404).json({ error: 'No account found with this email address.' });
     }
+    const { otp } = createResetOtp('guest', user.email);
+    const ipAddress = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'Unknown';
+    const alertResult = await sendResetAlertNotifications({
+      accountType: 'guest',
+      identifier: user.email,
+      otp,
+      eventType: 'OTP_REQUESTED',
+      ipAddress
+    });
+    res.json({
+      success: true,
+      message: 'A 6-digit verification code has been sent to your email and designated alert contacts.',
+      alertSummary: alertResult
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/guests/reset-password', async (req, res) => {
+  const { email, otp, newPassword } = req.body;
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  try {
+    const user = db.prepare('SELECT * FROM guests WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
+    if (!user) {
+      return res.status(404).json({ error: 'No account found with this email address.' });
+    }
+    const check = verifyAndConsumeOtp('guest', user.email, otp);
+    if (!check.valid) {
+      return res.status(400).json({ error: check.error });
+    }
     const hash = bcrypt.hashSync(newPassword, 10);
     db.prepare('UPDATE guests SET password = ? WHERE id = ?').run(hash, user.id);
+
+    const ipAddress = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'Unknown';
+    await sendResetAlertNotifications({
+      accountType: 'guest',
+      identifier: user.email,
+      eventType: 'PASSWORD_RESET_COMPLETED',
+      ipAddress
+    });
+
     res.json({ success: true, message: 'Password has been reset successfully.' });
   } catch (error) {
     res.status(500).json({ error: error.message });

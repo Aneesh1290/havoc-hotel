@@ -31,7 +31,9 @@ export default function GuestDashboard() {
   
   // Forgot / Reset Password States
   const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [resetStep, setResetStep] = useState('request'); // 'request' | 'verify'
   const [forgotEmail, setForgotEmail] = useState('');
+  const [resetOtp, setResetOtp] = useState('');
   const [newResetPassword, setNewResetPassword] = useState('');
   const [confirmResetPassword, setConfirmResetPassword] = useState('');
   const [resetError, setResetError] = useState('');
@@ -170,6 +172,36 @@ export default function GuestDashboard() {
     localStorage.removeItem('guestProfile');
   };
 
+  const handleRequestGuestOtp = async (e) => {
+    e.preventDefault();
+    setResetError('');
+    setResetSuccess('');
+    const cleanEmail = forgotEmail.trim();
+    if (!cleanEmail) {
+      setResetError('Please enter your registered email address.');
+      return;
+    }
+    setIsResetLoading(true);
+    try {
+      const res = await fetch('/api/guests/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail })
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setResetError(data.error || 'Could not send verification code.');
+        return;
+      }
+      setResetStep('verify');
+      setResetSuccess(data.message || 'A 6-digit verification code has been sent to your email.');
+    } catch {
+      setResetError('Unable to reach server. Please try again.');
+    } finally {
+      setIsResetLoading(false);
+    }
+  };
+
   const handleResetPassword = async (e) => {
     e.preventDefault();
     setResetError('');
@@ -178,6 +210,11 @@ export default function GuestDashboard() {
     const cleanEmail = forgotEmail.trim();
     if (!cleanEmail) {
       setResetError('Please enter your registered email address.');
+      return;
+    }
+
+    if (!resetOtp.trim() || resetOtp.trim().length !== 6) {
+      setResetError('Please enter the 6-digit verification code.');
       return;
     }
 
@@ -198,7 +235,7 @@ export default function GuestDashboard() {
       const res = await fetch('/api/guests/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail, newPassword: newResetPassword })
+        body: JSON.stringify({ email: cleanEmail, otp: resetOtp.trim(), newPassword: newResetPassword })
       });
       const data = await res.json();
       if (!data.success) {
@@ -216,29 +253,17 @@ export default function GuestDashboard() {
       }
 
       setResetSuccess('Your password has been successfully reset! You can now sign in.');
+      setResetOtp('');
       setNewResetPassword('');
       setConfirmResetPassword('');
       setTimeout(() => {
         setIsForgotPassword(false);
+        setResetStep('request');
         setLoginEmail(cleanEmail);
         setResetSuccess('');
       }, 2000);
-    } catch (err) {
-      console.warn("Backend reset error, attempting local reset fallback:", err);
-      const localUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-      const user = localUsers.find(u => u.email && u.email.toLowerCase() === cleanEmail.toLowerCase());
-      if (user) {
-        user.password = newResetPassword;
-        localStorage.setItem('registeredUsers', JSON.stringify(localUsers));
-        setResetSuccess('Password reset successfully! Redirecting to sign in...');
-        setTimeout(() => {
-          setIsForgotPassword(false);
-          setLoginEmail(cleanEmail);
-          setResetSuccess('');
-        }, 2000);
-      } else {
-        setResetError('No account found with this email.');
-      }
+    } catch {
+      setResetError('Unable to reach server. Please try again.');
     } finally {
       setIsResetLoading(false);
     }
@@ -488,63 +513,104 @@ export default function GuestDashboard() {
               <>
                 <div style={{ textAlign: 'center', marginBottom: 36 }}>
                   <h1 style={{ fontSize: '2rem', fontWeight: 700, color: '#111827', margin: '0 0 12px', fontFamily: 'var(--font-serif)' }}>Reset Your Password</h1>
-                  <p style={{ color: '#4B5563', fontSize: '0.95rem', margin: 0 }}>Enter your registered email and choose a new secure password.</p>
+                  <p style={{ color: '#4B5563', fontSize: '0.95rem', margin: 0 }}>
+                    {resetStep === 'request'
+                      ? 'Enter your registered email to receive a 6-digit verification code.'
+                      : 'Enter the 6-digit code and choose a new secure password.'}
+                  </p>
                 </div>
 
-                <form onSubmit={handleResetPassword}>
-                  <div style={{ marginBottom: 20 }}>
-                    <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 600, color: '#374151' }}>Registered Email</label>
-                    <input 
-                      type="email" 
-                      required
-                      value={forgotEmail}
-                      onChange={e => setForgotEmail(e.target.value)}
-                      placeholder="e.g. yourname@gmail.com"
-                      style={{ width: '100%', padding: '14px 16px', borderRadius: 12, border: '1px solid #D1D5DB', fontSize: '1rem', outline: 'none', boxSizing: 'border-box', backgroundColor: '#F9FAFB' }}
-                    />
-                  </div>
+                {resetStep === 'request' ? (
+                  <form onSubmit={handleRequestGuestOtp}>
+                    <div style={{ marginBottom: 24 }}>
+                      <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 600, color: '#374151' }}>Registered Email</label>
+                      <input 
+                        type="email" 
+                        required
+                        value={forgotEmail}
+                        onChange={e => setForgotEmail(e.target.value)}
+                        placeholder="e.g. yourname@gmail.com"
+                        style={{ width: '100%', padding: '14px 16px', borderRadius: 12, border: '1px solid #D1D5DB', fontSize: '1rem', outline: 'none', boxSizing: 'border-box', backgroundColor: '#F9FAFB' }}
+                      />
+                    </div>
 
-                  <div style={{ marginBottom: 20 }}>
-                    <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 600, color: '#374151' }}>New Password</label>
-                    <input 
-                      type="password" 
-                      required
-                      value={newResetPassword}
-                      onChange={e => setNewResetPassword(e.target.value)}
-                      placeholder="At least 8 chars (1 uppercase, 1 number)"
-                      style={{ width: '100%', padding: '14px 16px', borderRadius: 12, border: '1px solid #D1D5DB', fontSize: '1rem', outline: 'none', boxSizing: 'border-box', backgroundColor: '#F9FAFB' }}
-                    />
-                  </div>
+                    {resetError && <div style={{ color: '#EF4444', fontSize: '0.85rem', marginBottom: 20, textAlign: 'center', backgroundColor: '#FEF2F2', padding: 10, borderRadius: 8 }}>{resetError}</div>}
+                    {resetSuccess && <div style={{ color: '#047857', fontSize: '0.85rem', marginBottom: 20, textAlign: 'center', backgroundColor: '#ECFDF5', padding: 10, borderRadius: 8, fontWeight: 500 }}>{resetSuccess}</div>}
 
-                  <div style={{ marginBottom: 24 }}>
-                    <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 600, color: '#374151' }}>Confirm New Password</label>
-                    <input 
-                      type="password" 
-                      required
-                      value={confirmResetPassword}
-                      onChange={e => setConfirmResetPassword(e.target.value)}
-                      placeholder="Re-enter your new password"
-                      style={{ width: '100%', padding: '14px 16px', borderRadius: 12, border: '1px solid #D1D5DB', fontSize: '1rem', outline: 'none', boxSizing: 'border-box', backgroundColor: '#F9FAFB' }}
-                    />
-                  </div>
+                    <button 
+                      type="submit" 
+                      disabled={isResetLoading}
+                      style={{ width: '100%', padding: '16px', borderRadius: 12, border: 'none', backgroundColor: 'var(--primary)', color: 'white', fontSize: '1.05rem', fontWeight: 600, cursor: 'pointer', opacity: isResetLoading ? 0.7 : 1 }}
+                    >
+                      {isResetLoading ? 'Sending Code...' : 'Send Reset Code'}
+                    </button>
 
-                  {resetError && <div style={{ color: '#EF4444', fontSize: '0.85rem', marginBottom: 20, textAlign: 'center', backgroundColor: '#FEF2F2', padding: 10, borderRadius: 8 }}>{resetError}</div>}
-                  {resetSuccess && <div style={{ color: '#047857', fontSize: '0.85rem', marginBottom: 20, textAlign: 'center', backgroundColor: '#ECFDF5', padding: 10, borderRadius: 8, fontWeight: 500 }}>{resetSuccess}</div>}
+                    <div style={{ textAlign: 'center', marginTop: 24, fontSize: '0.9rem' }}>
+                      <a href="#" onClick={(e) => { e.preventDefault(); setIsForgotPassword(false); setResetStep('request'); setResetError(''); setResetSuccess(''); }} style={{ color: 'var(--primary)', fontWeight: 600, textDecoration: 'none' }}>
+                        &larr; Back to Sign In
+                      </a>
+                    </div>
+                  </form>
+                ) : (
+                  <form onSubmit={handleResetPassword}>
+                    <div style={{ marginBottom: 20 }}>
+                      <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 600, color: '#374151' }}>6-Digit Verification Code</label>
+                      <input 
+                        type="text" 
+                        maxLength={6}
+                        required
+                        value={resetOtp}
+                        onChange={e => setResetOtp(e.target.value.replace(/\D/g, ''))}
+                        placeholder="Enter 6-digit code"
+                        style={{ width: '100%', padding: '14px 16px', borderRadius: 12, border: '1px solid #D1D5DB', fontSize: '1.1rem', letterSpacing: 4, textAlign: 'center', fontWeight: 700, outline: 'none', boxSizing: 'border-box', backgroundColor: '#F9FAFB' }}
+                      />
+                    </div>
 
-                  <button 
-                    type="submit" 
-                    disabled={isResetLoading}
-                    style={{ width: '100%', padding: '16px', borderRadius: 12, border: 'none', backgroundColor: 'var(--primary)', color: 'white', fontSize: '1.05rem', fontWeight: 600, cursor: 'pointer', opacity: isResetLoading ? 0.7 : 1 }}
-                  >
-                    {isResetLoading ? 'Updating Password...' : 'Reset Password'}
-                  </button>
+                    <div style={{ marginBottom: 20 }}>
+                      <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 600, color: '#374151' }}>New Password</label>
+                      <input 
+                        type="password" 
+                        required
+                        value={newResetPassword}
+                        onChange={e => setNewResetPassword(e.target.value)}
+                        placeholder="At least 8 chars (1 uppercase, 1 number)"
+                        style={{ width: '100%', padding: '14px 16px', borderRadius: 12, border: '1px solid #D1D5DB', fontSize: '1rem', outline: 'none', boxSizing: 'border-box', backgroundColor: '#F9FAFB' }}
+                      />
+                    </div>
 
-                  <div style={{ textAlign: 'center', marginTop: 24, fontSize: '0.9rem' }}>
-                    <a href="#" onClick={(e) => { e.preventDefault(); setIsForgotPassword(false); setResetError(''); setResetSuccess(''); }} style={{ color: 'var(--primary)', fontWeight: 600, textDecoration: 'none' }}>
-                      &larr; Back to Sign In
-                    </a>
-                  </div>
-                </form>
+                    <div style={{ marginBottom: 24 }}>
+                      <label style={{ display: 'block', marginBottom: 8, fontSize: '0.85rem', fontWeight: 600, color: '#374151' }}>Confirm New Password</label>
+                      <input 
+                        type="password" 
+                        required
+                        value={confirmResetPassword}
+                        onChange={e => setConfirmResetPassword(e.target.value)}
+                        placeholder="Re-enter your new password"
+                        style={{ width: '100%', padding: '14px 16px', borderRadius: 12, border: '1px solid #D1D5DB', fontSize: '1rem', outline: 'none', boxSizing: 'border-box', backgroundColor: '#F9FAFB' }}
+                      />
+                    </div>
+
+                    {resetError && <div style={{ color: '#EF4444', fontSize: '0.85rem', marginBottom: 20, textAlign: 'center', backgroundColor: '#FEF2F2', padding: 10, borderRadius: 8 }}>{resetError}</div>}
+                    {resetSuccess && <div style={{ color: '#047857', fontSize: '0.85rem', marginBottom: 20, textAlign: 'center', backgroundColor: '#ECFDF5', padding: 10, borderRadius: 8, fontWeight: 500 }}>{resetSuccess}</div>}
+
+                    <button 
+                      type="submit" 
+                      disabled={isResetLoading}
+                      style={{ width: '100%', padding: '16px', borderRadius: 12, border: 'none', backgroundColor: 'var(--primary)', color: 'white', fontSize: '1.05rem', fontWeight: 600, cursor: 'pointer', opacity: isResetLoading ? 0.7 : 1 }}
+                    >
+                      {isResetLoading ? 'Updating Password...' : 'Reset Password'}
+                    </button>
+
+                    <div style={{ textAlign: 'center', marginTop: 16, fontSize: '0.9rem' }}>
+                      <a href="#" onClick={(e) => { e.preventDefault(); setResetStep('request'); setResetError(''); setResetSuccess(''); }} style={{ color: '#2563EB', fontWeight: 600, textDecoration: 'none', marginRight: 16 }}>
+                        Resend Code
+                      </a>
+                      <a href="#" onClick={(e) => { e.preventDefault(); setIsForgotPassword(false); setResetStep('request'); setResetError(''); setResetSuccess(''); }} style={{ color: 'var(--primary)', fontWeight: 600, textDecoration: 'none' }}>
+                        &larr; Back to Sign In
+                      </a>
+                    </div>
+                  </form>
+                )}
               </>
             ) : isRegistering ? (
               <>

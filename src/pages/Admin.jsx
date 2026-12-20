@@ -20,6 +20,14 @@ export default function Admin() {
   const [isLoggedIn, setIsLoggedIn] = useState(!!localStorage.getItem('adminToken'));
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
   const [loginError, setLoginError] = useState('');
+  const [showAdminForgot, setShowAdminForgot] = useState(false);
+  const [adminForgotStep, setAdminForgotStep] = useState('request'); // 'request' | 'verify'
+  const [adminForgotUsername, setAdminForgotUsername] = useState('');
+  const [adminResetOtp, setAdminResetOtp] = useState('');
+  const [adminNewPassword, setAdminNewPassword] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+  const [adminResetMsg, setAdminResetMsg] = useState({ type: '', text: '' });
+  const [adminResetLoading, setAdminResetLoading] = useState(false);
   const [loggedInUser, setLoggedInUser] = useState(() => {
     try {
       const saved = localStorage.getItem('adminUserData');
@@ -51,6 +59,78 @@ export default function Admin() {
       }
     } catch (err) {
       setLoginError('Error connecting to server');
+    }
+  };
+
+  const handleAdminForgotRequest = async (e) => {
+    e.preventDefault();
+    setAdminResetMsg({ type: '', text: '' });
+    if (!adminForgotUsername.trim()) {
+      setAdminResetMsg({ type: 'error', text: 'Please enter your admin username.' });
+      return;
+    }
+    setAdminResetLoading(true);
+    try {
+      const res = await fetch('/api/admin/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: adminForgotUsername.trim() })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAdminForgotStep('verify');
+        setAdminResetMsg({ type: 'success', text: data.message || 'Verification code sent to designated alert emails and phones.' });
+      } else {
+        setAdminResetMsg({ type: 'error', text: data.error || 'Could not send reset code.' });
+      }
+    } catch {
+      setAdminResetMsg({ type: 'error', text: 'Error connecting to server.' });
+    } finally {
+      setAdminResetLoading(false);
+    }
+  };
+
+  const handleAdminResetPassword = async (e) => {
+    e.preventDefault();
+    setAdminResetMsg({ type: '', text: '' });
+    if (adminNewPassword !== adminConfirmPassword) {
+      setAdminResetMsg({ type: 'error', text: 'Passwords do not match.' });
+      return;
+    }
+    if (adminNewPassword.length < 6) {
+      setAdminResetMsg({ type: 'error', text: 'Password must be at least 6 characters.' });
+      return;
+    }
+    setAdminResetLoading(true);
+    try {
+      const res = await fetch('/api/admin/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: adminForgotUsername.trim(),
+          otp: adminResetOtp.trim(),
+          newPassword: adminNewPassword
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAdminResetMsg({ type: 'success', text: data.message || 'Password reset successfully! You can now sign in.' });
+        setAdminResetOtp('');
+        setAdminNewPassword('');
+        setAdminConfirmPassword('');
+        setTimeout(() => {
+          setShowAdminForgot(false);
+          setAdminForgotStep('request');
+          setLoginForm(prev => ({ ...prev, username: adminForgotUsername.trim(), password: '' }));
+          setAdminResetMsg({ type: '', text: '' });
+        }, 2000);
+      } else {
+        setAdminResetMsg({ type: 'error', text: data.error || 'Failed to reset password.' });
+      }
+    } catch {
+      setAdminResetMsg({ type: 'error', text: 'Error connecting to server.' });
+    } finally {
+      setAdminResetLoading(false);
     }
   };
 
@@ -107,40 +187,162 @@ export default function Admin() {
         <div style={{ backgroundColor: 'white', padding: 40, borderRadius: 16, width: '100%', maxWidth: 400, boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }}>
           <Link to="/" style={{ textAlign: 'center', marginBottom: 32, display: 'block', textDecoration: 'none' }} title="Back to Home">
             <img src="/logo_dark.png" alt="Sabharwal Hospitality" style={{ height: 60, marginBottom: 16, cursor: 'pointer' }} />
-            <h2 style={{ fontSize: '1.5rem', fontWeight: 700, color: '#111827', margin: 0 }}>Admin Login</h2>
+            <h2 style={{ fontSize: '1.5rem', fontWeight: 700, color: '#111827', margin: 0 }}>
+              {showAdminForgot ? 'Reset Password' : 'Admin Login'}
+            </h2>
           </Link>
-          
-          {loginError && (
-            <div style={{ backgroundColor: '#FEE2E2', color: '#B91C1C', padding: '12px 16px', borderRadius: 8, fontSize: '0.875rem', marginBottom: 20 }}>
-              {loginError}
-            </div>
-          )}
 
-          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 8 }}>Username</label>
-              <input 
-                type="text" 
-                value={loginForm.username}
-                onChange={e => setLoginForm({...loginForm, username: e.target.value})}
-                style={{ width: '100%', padding: '12px 16px', borderRadius: 8, border: '1px solid #D1D5DB', fontSize: '0.95rem', outline: 'none', boxSizing: 'border-box' }}
-                required
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 8 }}>Password</label>
-              <input 
-                type="password" 
-                value={loginForm.password}
-                onChange={e => setLoginForm({...loginForm, password: e.target.value})}
-                style={{ width: '100%', padding: '12px 16px', borderRadius: 8, border: '1px solid #D1D5DB', fontSize: '0.95rem', outline: 'none', boxSizing: 'border-box' }}
-                required
-              />
-            </div>
-            <button type="submit" style={{ backgroundColor: '#0A192F', color: 'white', padding: 14, borderRadius: 8, border: 'none', fontWeight: 600, fontSize: '1rem', cursor: 'pointer', marginTop: 8 }}>
-              Sign In
-            </button>
-          </form>
+          {showAdminForgot ? (
+            <>
+              {adminResetMsg.text && (
+                <div style={{
+                  backgroundColor: adminResetMsg.type === 'success' ? '#ECFDF5' : '#FEE2E2',
+                  color: adminResetMsg.type === 'success' ? '#065F46' : '#B91C1C',
+                  padding: '12px 16px',
+                  borderRadius: 8,
+                  fontSize: '0.875rem',
+                  marginBottom: 20
+                }}>
+                  {adminResetMsg.text}
+                </div>
+              )}
+
+              {adminForgotStep === 'request' ? (
+                <form onSubmit={handleAdminForgotRequest} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                  <p style={{ margin: 0, fontSize: '0.875rem', color: '#6B7280', lineHeight: 1.5 }}>
+                    Enter your admin username. A 6-digit verification code and security alert will be sent to the 2 designated alert emails and 2 phone numbers.
+                  </p>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 8 }}>Username</label>
+                    <input
+                      type="text"
+                      value={adminForgotUsername}
+                      onChange={e => setAdminForgotUsername(e.target.value)}
+                      placeholder="e.g. admin"
+                      style={{ width: '100%', padding: '12px 16px', borderRadius: 8, border: '1px solid #D1D5DB', fontSize: '0.95rem', outline: 'none', boxSizing: 'border-box' }}
+                      required
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={adminResetLoading}
+                    style={{ backgroundColor: '#0A192F', color: 'white', padding: 14, borderRadius: 8, border: 'none', fontWeight: 600, fontSize: '1rem', cursor: adminResetLoading ? 'not-allowed' : 'pointer', opacity: adminResetLoading ? 0.7 : 1 }}
+                  >
+                    {adminResetLoading ? 'Sending Code...' : 'Send Reset Code'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleAdminResetPassword} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>6-Digit Verification Code</label>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      value={adminResetOtp}
+                      onChange={e => setAdminResetOtp(e.target.value.replace(/\D/g, ''))}
+                      placeholder="Enter 6-digit code"
+                      style={{ width: '100%', padding: '12px 16px', borderRadius: 8, border: '1px solid #D1D5DB', fontSize: '1.1rem', letterSpacing: 4, textAlign: 'center', fontWeight: 700, outline: 'none', boxSizing: 'border-box' }}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>New Password</label>
+                    <input
+                      type="password"
+                      value={adminNewPassword}
+                      onChange={e => setAdminNewPassword(e.target.value)}
+                      placeholder="At least 6 characters"
+                      style={{ width: '100%', padding: '12px 16px', borderRadius: 8, border: '1px solid #D1D5DB', fontSize: '0.95rem', outline: 'none', boxSizing: 'border-box' }}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>Confirm New Password</label>
+                    <input
+                      type="password"
+                      value={adminConfirmPassword}
+                      onChange={e => setAdminConfirmPassword(e.target.value)}
+                      placeholder="Re-enter new password"
+                      style={{ width: '100%', padding: '12px 16px', borderRadius: 8, border: '1px solid #D1D5DB', fontSize: '0.95rem', outline: 'none', boxSizing: 'border-box' }}
+                      required
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={adminResetLoading}
+                    style={{ backgroundColor: '#0A192F', color: 'white', padding: 14, borderRadius: 8, border: 'none', fontWeight: 600, fontSize: '1rem', cursor: adminResetLoading ? 'not-allowed' : 'pointer', opacity: adminResetLoading ? 0.7 : 1, marginTop: 4 }}
+                  >
+                    {adminResetLoading ? 'Resetting...' : 'Reset Password'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setAdminForgotStep('request'); setAdminResetMsg({ type: '', text: '' }); }}
+                    style={{ background: 'none', border: 'none', color: '#2563EB', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', padding: 4 }}
+                  >
+                    Resend Code
+                  </button>
+                </form>
+              )}
+
+              <div style={{ textAlign: 'center', marginTop: 20 }}>
+                <button
+                  type="button"
+                  onClick={() => { setShowAdminForgot(false); setAdminForgotStep('request'); setAdminResetMsg({ type: '', text: '' }); }}
+                  style={{ background: 'none', border: 'none', color: '#4B5563', fontSize: '0.875rem', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  &larr; Back to Sign In
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {loginError && (
+                <div style={{ backgroundColor: '#FEE2E2', color: '#B91C1C', padding: '12px 16px', borderRadius: 8, fontSize: '0.875rem', marginBottom: 20 }}>
+                  {loginError}
+                </div>
+              )}
+
+              <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 8 }}>Username</label>
+                  <input 
+                    type="text" 
+                    value={loginForm.username}
+                    onChange={e => setLoginForm({...loginForm, username: e.target.value})}
+                    style={{ width: '100%', padding: '12px 16px', borderRadius: 8, border: '1px solid #D1D5DB', fontSize: '0.95rem', outline: 'none', boxSizing: 'border-box' }}
+                    required
+                  />
+                </div>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <label style={{ fontSize: '0.85rem', fontWeight: 600, color: '#4B5563' }}>Password</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAdminForgot(true);
+                        setAdminForgotUsername(loginForm.username || '');
+                        setAdminResetMsg({ type: '', text: '' });
+                        setAdminForgotStep('request');
+                      }}
+                      style={{ background: 'none', border: 'none', color: '#2563EB', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                    >
+                      Forgot Password?
+                    </button>
+                  </div>
+                  <input 
+                    type="password" 
+                    value={loginForm.password}
+                    onChange={e => setLoginForm({...loginForm, password: e.target.value})}
+                    style={{ width: '100%', padding: '12px 16px', borderRadius: 8, border: '1px solid #D1D5DB', fontSize: '0.95rem', outline: 'none', boxSizing: 'border-box' }}
+                    required
+                  />
+                </div>
+                <button type="submit" style={{ backgroundColor: '#0A192F', color: 'white', padding: 14, borderRadius: 8, border: 'none', fontWeight: 600, fontSize: '1rem', cursor: 'pointer', marginTop: 8 }}>
+                  Sign In
+                </button>
+              </form>
+            </>
+          )}
           
           <div style={{ textAlign: 'center', marginTop: 24 }}>
             <Link to="/" style={{ color: '#6B7280', fontSize: '0.875rem', textDecoration: 'none' }}>&larr; Back to Website</Link>
@@ -4699,6 +4901,8 @@ function SettingsView() {
 
         <EmailNotificationSettings />
 
+        <PasswordResetAlertSettings />
+
         <AdminCredentialsForm />
       </div>
     </>
@@ -5082,3 +5286,126 @@ const DashboardCard = ({ title, action, onAction, children }) => (
 
 const thStyle = { padding: '16px 24px', color: '#6B7280', fontWeight: 500, fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' };
 const tdStyle = { padding: '16px 24px', verticalAlign: 'middle' };
+
+function PasswordResetAlertSettings() {
+  const [email1, setEmail1] = useState('');
+  const [email2, setEmail2] = useState('');
+  const [phone1, setPhone1] = useState('');
+  const [phone2, setPhone2] = useState('');
+  const [interaktApiKey, setInteraktApiKey] = useState('');
+  const [interaktTemplate, setInteraktTemplate] = useState('password_reset_alert');
+  const [status, setStatus] = useState({ type: '', text: '' });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/settings')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data.resetAlertEmails)) {
+          setEmail1(data.resetAlertEmails[0] || '');
+          setEmail2(data.resetAlertEmails[1] || '');
+        }
+        if (Array.isArray(data.resetAlertPhones)) {
+          setPhone1(data.resetAlertPhones[0] || '');
+          setPhone2(data.resetAlertPhones[1] || '');
+        }
+        if (data.interaktApiKey) setInteraktApiKey(data.interaktApiKey);
+        if (data.interaktResetTemplate) setInteraktTemplate(data.interaktResetTemplate);
+      })
+      .catch(() => {});
+  }, []);
+
+  const saveSetting = async (key, value) => {
+    await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, value })
+    });
+  };
+
+  const handleSaveAlerts = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setStatus({ type: '', text: '' });
+    try {
+      const emails = [email1.trim(), email2.trim()].filter(Boolean);
+      const phones = [phone1.trim(), phone2.trim()].filter(Boolean);
+      await Promise.all([
+        saveSetting('resetAlertEmails', emails),
+        saveSetting('resetAlertPhones', phones),
+        saveSetting('interaktApiKey', interaktApiKey.trim()),
+        saveSetting('interaktResetTemplate', interaktTemplate.trim() || 'password_reset_alert')
+      ]);
+      setStatus({ type: 'success', text: 'Password reset alert contacts saved successfully!' });
+    } catch {
+      setStatus({ type: 'error', text: 'Failed to save alert settings.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ backgroundColor: 'white', borderRadius: 16, border: '1px solid #E5E7EB', padding: 32 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+        <div>
+          <h3 style={{ fontSize: '1.2rem', fontWeight: 600, color: '#111827', margin: 0 }}>Password Reset Security Alerts</h3>
+          <p style={{ color: '#6B7280', fontSize: '0.85rem', marginTop: 4 }}>
+            Configure up to 2 designated emails and 2 phone numbers to receive OTP codes and alerts whenever a password reset occurs.
+          </p>
+        </div>
+        <div style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: '#FEF3C7', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#D97706' }}>
+          <ShieldCheck size={20} />
+        </div>
+      </div>
+
+      {status.text && (
+        <div style={{
+          padding: '10px 14px',
+          borderRadius: 8,
+          backgroundColor: status.type === 'success' ? '#ECFDF5' : '#FEE2E2',
+          color: status.type === 'success' ? '#065F46' : '#B91C1C',
+          marginBottom: 20,
+          fontSize: '0.85rem'
+        }}>
+          {status.text}
+        </div>
+      )}
+
+      <form onSubmit={handleSaveAlerts}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 20 }}>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>Alert Email 1</label>
+            <input type="email" value={email1} onChange={e => setEmail1(e.target.value)} placeholder="owner@example.com" style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>Alert Email 2</label>
+            <input type="email" value={email2} onChange={e => setEmail2(e.target.value)} placeholder="security@example.com" style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>Alert Phone 1 (WhatsApp)</label>
+            <input type="tel" value={phone1} onChange={e => setPhone1(e.target.value)} placeholder="+91 9876543210" style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>Alert Phone 2 (WhatsApp)</label>
+            <input type="tel" value={phone2} onChange={e => setPhone2(e.target.value)} placeholder="+91 9876543211" style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }} />
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 24, paddingTop: 16, borderTop: '1px solid #F3F4F6' }}>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>Interakt API Key (Optional)</label>
+            <input type="password" value={interaktApiKey} onChange={e => setInteraktApiKey(e.target.value)} placeholder="Leave blank if set via env var" style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#4B5563', marginBottom: 6 }}>Interakt Template Name</label>
+            <input type="text" value={interaktTemplate} onChange={e => setInteraktTemplate(e.target.value)} placeholder="password_reset_alert" style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }} />
+          </div>
+        </div>
+
+        <button type="submit" disabled={saving} style={{ backgroundColor: '#0A192F', color: 'white', padding: '10px 24px', border: 'none', borderRadius: 8, fontWeight: 600, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1 }}>
+          {saving ? 'Saving...' : 'Save Reset Alert Contacts'}
+        </button>
+      </form>
+    </div>
+  );
+}
