@@ -52,7 +52,11 @@ function formatBookingDate(dateStr) {
 }
 
 function getPropertyCode(hotelName) {
-  const words = String(hotelName || '').trim().split(/\s+/).filter(Boolean);
+  const name = String(hotelName || '').trim().toLowerCase();
+  if (name.includes('residency')) return 'HSR';
+  if (name.includes('viceroy')) return 'HSV';
+  if (name.includes('inn')) return 'HSI';
+  const words = name.split(/\s+/).filter(Boolean);
   if (words.length === 0) return 'HSH';
   if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
   return words.map(w => w[0]).join('').slice(0, 4).toUpperCase();

@@ -1905,8 +1905,15 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
     const method = String(isObj ? bookingOrId.paymentMethod || '' : '').toLowerCase();
     const isPaid = !(status.includes('unpaid') || status.includes('pay at desk') || status.includes('pending')) &&
       (status.includes('paid') || method.includes('online') || method.includes('icici') || method.includes('gateway') || method.includes('upi') || method.includes('card'));
-    const words = String(isObj ? bookingOrId.hotelName || '' : '').trim().split(/\s+/).filter(Boolean);
-    const propCode = words.length === 0 ? 'HSH' : (words.length === 1 ? words[0].slice(0, 3).toUpperCase() : words.map(w => w[0]).join('').slice(0, 4).toUpperCase());
+    const lowerName = String(isObj ? bookingOrId.hotelName || '' : '').trim().toLowerCase();
+    let propCode = 'HSH';
+    if (lowerName.includes('residency')) propCode = 'HSR';
+    else if (lowerName.includes('viceroy')) propCode = 'HSV';
+    else if (lowerName.includes('inn')) propCode = 'HSI';
+    else {
+      const words = lowerName.split(/\s+/).filter(Boolean);
+      propCode = words.length === 0 ? 'HSH' : (words.length === 1 ? words[0].slice(0, 3).toUpperCase() : words.map(w => w[0]).join('').slice(0, 4).toUpperCase());
+    }
     return `#${isPaid ? 'PAID' : 'UNPAID'}_${propCode}_${numPart}`;
   };
 
