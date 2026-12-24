@@ -5570,7 +5570,8 @@ function EmailNotificationSettings() {
     smtpPass: '',
     smtpFromName: 'Hotel Sabharwal Hospitality',
     smtpHost: 'smtp.gmail.com',
-    smtpPort: '465'
+    smtpPort: '465',
+    bookingNotificationEmail: ''
   });
   const [saved, setSaved] = useState(false);
   const [testEmail, setTestEmail] = useState('');
@@ -5586,7 +5587,8 @@ function EmailNotificationSettings() {
             smtpPass: data.smtpPass || '',
             smtpFromName: data.smtpFromName || 'Hotel Sabharwal Hospitality',
             smtpHost: data.smtpHost || 'smtp.gmail.com',
-            smtpPort: data.smtpPort || '465'
+            smtpPort: data.smtpPort || '465',
+            bookingNotificationEmail: data.bookingNotificationEmail || ''
           }));
         }
       })
@@ -5621,6 +5623,11 @@ function EmailNotificationSettings() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ key: 'smtpPort', value: smtpConfig.smtpPort })
+        }),
+        fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: 'bookingNotificationEmail', value: (smtpConfig.bookingNotificationEmail || '').trim() })
         })
       ]);
       setSaved(true);
@@ -5710,6 +5717,22 @@ function EmailNotificationSettings() {
           />
           <p style={{ margin: '6px 0 0', fontSize: '0.78rem', color: '#6B7280' }}>
             Tip: Generate via Google Account → Security → 2-Step Verification → App Passwords.
+          </p>
+        </div>
+
+        <div style={{ marginBottom: 16 }}>
+          <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#374151', marginBottom: 6 }}>
+            Booking Confirmation Copy Email(s)
+          </label>
+          <input 
+            type="text" 
+            value={smtpConfig.bookingNotificationEmail} 
+            onChange={e => setSmtpConfig(prev => ({ ...prev, bookingNotificationEmail: e.target.value }))}
+            placeholder="reservations@hotelsabharwal.com (comma-separated for multiple)" 
+            style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid #D1D5DB', boxSizing: 'border-box' }}
+          />
+          <p style={{ margin: '6px 0 0', fontSize: '0.78rem', color: '#6B7280' }}>
+            Every new booking confirmation (online or pay at desk) will automatically send a copy to this email (or set <code>BOOKING_NOTIFICATION_EMAIL</code> env var).
           </p>
         </div>
 

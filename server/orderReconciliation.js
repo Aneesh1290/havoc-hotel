@@ -360,26 +360,24 @@ export function confirmOrderUnified({
     `).run(cleanGatewayTxn || cleanMerchantTxn, paymentMode, cleanMerchantTxn);
     archiveCheckoutHold(cleanMerchantTxn, 'PAYMENT_CONFIRMED');
 
-    // Send asynchronous confirmation email/voucher if email provided
-    if (guestEmail) {
-      sendBookingConfirmationEmail({
-        id: bookingId,
-        name: guestName,
-        email: guestEmail,
-        phone: guestPhone,
-        hotelId,
-        hotelName,
-        checkIn,
-        checkOut,
-        amount: finalAmount,
-        status: 'Confirmed (Paid Online)',
-        rooms: roomsCount,
-        adults,
-        children,
-        notes,
-        paymentMethod: `ICICI PG (${paymentMode || 'Online'})`
-      }).catch(e => console.error('[OrderReconciliation] Email dispatch error:', e));
-    }
+    // Send asynchronous confirmation email/voucher (guest + designated booking notification email)
+    sendBookingConfirmationEmail({
+      id: bookingId,
+      name: guestName,
+      email: guestEmail,
+      phone: guestPhone,
+      hotelId,
+      hotelName,
+      checkIn,
+      checkOut,
+      amount: finalAmount,
+      status: 'Confirmed (Paid Online)',
+      rooms: roomsCount,
+      adults,
+      children,
+      notes,
+      paymentMethod: `ICICI PG (${paymentMode || 'Online'})`
+    }).catch(e => console.error('[OrderReconciliation] Email dispatch error:', e));
 
     // Send asynchronous WhatsApp booking confirmation if phone provided
     if (guestPhone) {

@@ -524,28 +524,26 @@ app.post('/api/bookings', async (req, res) => {
 
     const bookingId = info.lastInsertRowid;
 
-    // Send confirmation email asynchronously (won't block or fail response if SMTP is down)
-    if (email) {
-      sendBookingConfirmationEmail({
-        id: bookingId,
-        name,
-        email,
-        phone,
-        hotelId,
-        hotelName,
-        checkIn,
-        checkOut,
-        amount,
-        status: status || 'Confirmed',
-        rooms: rooms || 1,
-        adults: adults || 1,
-        children: children || 0,
-        notes: notes || '',
-        paymentMethod: paymentMethod || 'Pay at Desk'
-      }).catch(err => {
-        console.error('[EmailService] Async email sending error:', err);
-      });
-    }
+    // Send confirmation email asynchronously (guest + designated booking notification email)
+    sendBookingConfirmationEmail({
+      id: bookingId,
+      name,
+      email,
+      phone,
+      hotelId,
+      hotelName,
+      checkIn,
+      checkOut,
+      amount,
+      status: status || 'Confirmed',
+      rooms: rooms || 1,
+      adults: adults || 1,
+      children: children || 0,
+      notes: notes || '',
+      paymentMethod: paymentMethod || 'Pay at Desk'
+    }).catch(err => {
+      console.error('[EmailService] Async email sending error:', err);
+    });
 
     // Send WhatsApp booking confirmation asynchronously (won't block or fail response)
     if (phone) {

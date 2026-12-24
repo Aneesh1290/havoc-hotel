@@ -248,11 +248,38 @@ export function generateBookingConfirmationHtml(booking) {
   `;
 }
 
-// Function to trigger sending confirmation mail
+// Retrieve designated hotel email(s) that should receive a copy of every booking confirmation
+export function getBookingNotificationEmails() {
+  let raw = process.env.BOOKING_NOTIFICATION_EMAIL || '';
+  if (!raw) {
+    try {
+      const row = db.prepare('SELECT value FROM settings WHERE key = ?').get('bookingNotificationEmail');
+      if (row) {
+        try {
+          const parsed = JSON.parse(row.value);
+          raw = Array.isArray(parsed) ? parsed.join(',') : String(parsed || '');
+        } catch {
+          raw = String(row.value || '');
+        }
+      }
+    } catch (err) {
+      console.error('[EmailService] Error reading bookingNotificationEmail:', err);
+    }
+  }
+  return raw
+    .split(',')
+    .map(e => e.trim())
+    .filter(e => e && e.includes('@'));
+}
+
+// Function to trigger sending confirmation mail (to guest + designated booking notification email(s))
 export async function sendBookingConfirmationEmail(booking) {
-  if (!booking.email) {
-    console.log('[EmailService] Skipped sending email: No customer email provided.');
-    return { success: false, reason: 'No customer email provided' };
+  const adminEmails = getBookingNotificationEmails();
+  const guestEmail = (booking.email || '').trim();
+
+  if (!guestEmail && adminEmails.length === 0) {
+    console.log('[EmailService] Skipped sending email: No customer email or booking notification email configured.');
+    return { success: false, reason: 'No recipients configured' };
   }
 
   const mailConfig = getMailTransporter();
@@ -262,23 +289,50 @@ export async function sendBookingConfirmationEmail(booking) {
   }
 
   const { transporter, fromEmail, senderName } = mailConfig;
+  const bookingRef = formatOrderRef(booking);
+  const htmlContent = generateBookingConfirmationHtml(booking);
+  const textContent = `Hello ${booking.name},\n\nYour reservation at ${booking.hotelName} is confirmed!\n\nBooking ID: ${bookingRef}\nCheck-in: ${formatDate(booking.checkIn)}\nCheck-out: ${formatDate(booking.checkOut)}\nRooms: ${booking.rooms || 1}\nAmount: ₹${Number(booking.amount || 0).toLocaleString('en-IN')}\nGuest Email: ${guestEmail || 'N/A'}\nGuest Phone: ${booking.phone || 'N/A'}\n\nThank you for choosing Hotel Sabharwal Hospitality.`;
 
-  const mailOptions = {
-    from: `"${senderName}" <${fromEmail}>`,
-    to: booking.email,
-    subject: `Booking Confirmed: ${booking.hotelName} (Ref #${booking.id || 'CONFIRMED'})`,
-    html: generateBookingConfirmationHtml(booking),
-    text: `Hello ${booking.name},\n\nYour reservation at ${booking.hotelName} is confirmed!\n\nBooking ID: #${booking.id}\nCheck-in: ${formatDate(booking.checkIn)}\nCheck-out: ${formatDate(booking.checkOut)}\nRooms: ${booking.rooms || 1}\nAmount: ₹${Number(booking.amount || 0).toLocaleString('en-IN')}\n\nThank you for choosing Hotel Sabharwal Hospitality.`
-  };
-
-  try {
-    const info = await transporter.sendMail(mailOptions);
-    console.log(`[EmailService] ✓ Booking confirmation email sent to ${booking.email} (MessageId: ${info.messageId})`);
-    return { success: true, messageId: info.messageId };
-  } catch (error) {
-    console.error(`[EmailService] ✕ Failed to send booking confirmation email to ${booking.email}:`, error.message);
-    return { success: false, error: error.message };
+  let guestResult = null;
+  if (guestEmail) {
+    try {
+      const info = await transporter.sendMail({
+        from: `"${senderName}" <${fromEmail}>`,
+        to: guestEmail,
+        subject: `Booking Confirmed: ${booking.hotelName} (${bookingRef})`,
+        html: htmlContent,
+        text: textContent
+      });
+      console.log(`[EmailService] ✓ Booking confirmation email sent to ${guestEmail} (MessageId: ${info.messageId})`);
+      guestResult = { success: true, messageId: info.messageId };
+    } catch (error) {
+      console.error(`[EmailService] ✕ Failed to send booking confirmation email to ${guestEmail}:`, error.message);
+      guestResult = { success: false, error: error.message };
+    }
   }
+
+  // Send copy to designated booking notification email(s)
+  const adminRecipients = adminEmails.filter(e => e.toLowerCase() !== guestEmail.toLowerCase());
+  const adminResults = [];
+  for (const adminEmail of adminRecipients) {
+    try {
+      const info = await transporter.sendMail({
+        from: `"${senderName}" <${fromEmail}>`,
+        to: adminEmail,
+        subject: `[New Booking] ${bookingRef} — ${booking.hotelName} (${booking.name || 'Guest'})`,
+        html: htmlContent,
+        text: textContent
+      });
+      console.log(`[EmailService] ✓ Booking notification copy sent to ${adminEmail} (MessageId: ${info.messageId})`);
+      adminResults.push({ to: adminEmail, success: true, messageId: info.messageId });
+    } catch (error) {
+      console.error(`[EmailService] ✕ Failed to send booking notification copy to ${adminEmail}:`, error.message);
+      adminResults.push({ to: adminEmail, success: false, error: error.message });
+    }
+  }
+
+  const anySuccess = Boolean(guestResult?.success) || adminResults.some(r => r.success);
+  return { success: anySuccess, guestResult, adminResults };
 }
 
 // Send custom payment link email to a customer
