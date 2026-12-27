@@ -2026,7 +2026,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   };
 
   const isCancelledBooking = (b) => String(b?.status || '').toLowerCase().includes('cancel');
-  const isCheckedInBooking = (b) => Boolean(b?.checked_in) || Boolean(checkedInMap[b?.id]) || String(b?.status || '').toLowerCase().includes('checked in');
+  const isCheckedInBooking = (b) => Number(b?.checked_in) === 1 || b?.checked_in === true || Boolean(checkedInMap[b?.id]) || String(b?.status || '').toLowerCase().includes('checked in');
   const isUpcomingBooking = (b) => !isCancelledBooking(b) && !isCheckedInBooking(b);
 
   const handleCheckIn = async (booking) => {
@@ -2800,11 +2800,11 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
       <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
         {[
           { id: 'all', label: `All Bookings (${bookings.length})` },
+          { id: 'cancelled', label: `Cancelled (${bookings.filter(isCancelledBooking).length})` },
           { id: 'direct', label: `Direct (${bookings.filter(b => !isOtaBooking(b)).length})` },
           { id: 'ota', label: `OTA Bookings (${bookings.filter(b => isOtaBooking(b)).length})` },
-          { id: 'upcoming', label: `Upcoming (${bookings.filter(isUpcomingBooking).length})` },
           { id: 'checked_in', label: `Checked In (${bookings.filter(isCheckedInBooking).length})` },
-          { id: 'cancelled', label: `Cancelled (${bookings.filter(isCancelledBooking).length})` }
+          { id: 'upcoming', label: `Upcoming (${bookings.filter(isUpcomingBooking).length})` }
         ].map(tab => (
           <button
             key={tab.id}
