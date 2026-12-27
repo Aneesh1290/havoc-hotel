@@ -376,4 +376,13 @@ try {
   `).run();
 } catch (e) {}
 
+// Clean up any AxisRooms guest names that included leading "NONE "
+try {
+  db.prepare(`
+    UPDATE bookings
+    SET name = TRIM(REPLACE(REPLACE(REPLACE(name, 'NONE ', ''), 'none ', ''), 'NONE', ''))
+    WHERE UPPER(name) LIKE 'NONE %'
+  `).run();
+} catch (e) {}
+
 export default db;

@@ -199,11 +199,23 @@ export function parseOtaEmail({ subject = '', from = '', text = '', html = '', p
     /(?:booker\s*name|customer\s*name|traveller\s*name|booked\s*by|name\s*of\s*(?:the\s*)?guest)\s*[:\-]?\s*([^\n,|]{2,60})/i
   ]);
 
+  const sanitizeGuestName = (raw) => {
+    if (!raw) return '';
+    return String(raw)
+      .replace(/\b(none|n\/a|null|nil)\b/gi, ' ')
+      .replace(/[:\-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+
+  const cleanedGuestName = sanitizeGuestName(rawGuestName);
+  const cleanedBookerName = sanitizeGuestName(rawBookerName);
+
   let guestName = 'OTA Guest';
-  if (rawGuestName && !IGNORED_GUEST_NAMES.has(rawGuestName.toLowerCase())) {
-    guestName = rawGuestName;
-  } else if (rawBookerName && !IGNORED_GUEST_NAMES.has(rawBookerName.toLowerCase())) {
-    guestName = rawBookerName;
+  if (cleanedGuestName && !IGNORED_GUEST_NAMES.has(cleanedGuestName.toLowerCase())) {
+    guestName = cleanedGuestName;
+  } else if (cleanedBookerName && !IGNORED_GUEST_NAMES.has(cleanedBookerName.toLowerCase())) {
+    guestName = cleanedBookerName;
   }
 
   const guestEmail = extractField(combinedText, [
