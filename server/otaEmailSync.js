@@ -114,6 +114,7 @@ export async function runOtaEmailSync({ manual = false } = {}) {
     configured: true,
     scanned: 0,
     imported: 0,
+    modified: 0,
     cancelled: 0,
     skipped: 0,
     failed: 0,
@@ -217,6 +218,46 @@ export async function runOtaEmailSync({ manual = false } = {}) {
             });
             summary.skipped += 1;
             continue;
+          }
+
+          // Handle Modification / Amendment Emails
+          if (data.eventType === 'MODIFICATION' && data.otaBookingId) {
+            const existing = db.prepare('SELECT * FROM bookings WHERE ota_booking_id = ?').get(data.otaBookingId);
+            if (existing) {
+              const updatedNotes = `${existing.notes || ''}\n[Modified ${new Date().toLocaleDateString('en-IN')}] ${data.notes}`.trim();
+              db.prepare(`
+                UPDATE bookings
+                SET name = ?, hotelId = ?, hotelName = ?, checkIn = ?, checkOut = ?,
+                    amount = ?, rooms = ?, adults = ?, children = ?, notes = ?,
+                    pricing_json = ?, status = ?
+                WHERE id = ?
+              `).run(
+                data.guestName !== 'OTA Guest' ? data.guestName : existing.name,
+                data.hotelId || existing.hotelId,
+                data.hotelName || existing.hotelName,
+                data.checkIn || existing.checkIn,
+                data.checkOut || existing.checkOut,
+                data.amount > 0 ? data.amount : existing.amount,
+                data.rooms || existing.rooms,
+                data.adults || existing.adults,
+                data.children ?? existing.children,
+                updatedNotes,
+                data.pricing ? JSON.stringify(data.pricing) : existing.pricing_json,
+                data.status || existing.status,
+                existing.id
+              );
+              logSyncEvent({
+                messageId,
+                imapUid: uid,
+                otaSource: data.source,
+                otaBookingId: data.otaBookingId,
+                bookingId: existing.id,
+                subject,
+                status: 'MODIFIED'
+              });
+              summary.modified = (summary.modified || 0) + 1;
+              continue;
+            }
           }
 
           // Duplicate check by OTA Booking ID

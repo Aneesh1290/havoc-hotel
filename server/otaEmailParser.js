@@ -179,6 +179,11 @@ export function parseOtaEmail({ subject = '', from = '', text = '', html = '', p
     /we have received a\s+cancellation/i.test(combinedText) ||
     /(?:booking\s*status|status)\s*[:\-]?\s*cancel/i.test(combinedText);
 
+  const isModification = !isCancellation && (
+    /\b(modif(?:ication|ied)|amend(?:ment|ed)|updat(?:ed|e)|reschedul(?:ed|e))\b/i.test(subject) ||
+    /we have received a\s+(?:modification|amendment|update)/i.test(combinedText)
+  );
+
   // AxisRooms subject has [5402761537] AND body has "Booking Confirmation Number : 5402761537"
   const otaBookingId = extractField(combinedText, [
     /booking\s*confirmation\s*(?:number|no|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-_\/]{3,35})/i,
@@ -298,7 +303,7 @@ export function parseOtaEmail({ subject = '', from = '', text = '', html = '', p
   if (paymentStatusRaw) noteParts.push(`Payment: ${paymentStatusRaw}`);
 
   return {
-    eventType: isCancellation ? 'CANCELLATION' : 'NEW_BOOKING',
+    eventType: isCancellation ? 'CANCELLATION' : (isModification ? 'MODIFICATION' : 'NEW_BOOKING'),
     source,
     otaBookingId,
     guestName,
