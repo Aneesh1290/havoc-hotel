@@ -287,8 +287,11 @@ export function parseOtaEmail({ subject = '', from = '', text = '', html = '', p
       }
     : null;
 
-  const isPayAtHotel = /pay\s*at\s*hotel|collect\s*at\s*hotel|pay\s*at\s*property|postpaid|unpaid/i.test(paymentStatusRaw || combinedText);
-  const isPrepaid = !isPayAtHotel && /prepaid|paid\s*online|payment\s*received|collect\s*from\s*ota|virtual\s*card|vcc|already\s*paid|\bpaid\b/i.test(paymentStatusRaw || combinedText);
+  const isPayAtHotel = paymentStatusRaw
+    ? /pay\s*at\s*hotel|collect\s*at\s*hotel|pay\s*at\s*property|postpaid|unpaid/i.test(paymentStatusRaw)
+    : false;
+  // Default OTA bookings to Paid unless Payment Status explicitly states "Pay At Hotel" / "Unpaid"
+  const isPrepaid = !isPayAtHotel;
 
   const status = isCancellation
     ? `Cancelled (${source})`

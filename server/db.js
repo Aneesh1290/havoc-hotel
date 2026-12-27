@@ -363,4 +363,17 @@ try { db.exec("ALTER TABLE bookings ADD COLUMN ota_booking_id TEXT"); } catch (e
 try { db.exec("ALTER TABLE bookings ADD COLUMN payment_ref TEXT"); } catch (e) {}
 try { db.exec("ALTER TABLE bookings ADD COLUMN pricing_json TEXT"); } catch (e) {}
 
+// Ensure non-cancelled OTA bookings are marked as Paid if not explicitly Pay at Hotel
+try {
+  db.prepare(`
+    UPDATE bookings
+    SET status = 'Confirmed (Paid - ' || COALESCE(source, 'OTA') || ')',
+        paymentMethod = 'OTA Prepaid (' || COALESCE(source, 'OTA') || ')'
+    WHERE source IS NOT NULL
+      AND UPPER(source) NOT IN ('DIRECT', 'WEBSITE', '')
+      AND LOWER(status) NOT LIKE '%cancel%'
+      AND LOWER(status) LIKE '%pay at hotel%'
+  `).run();
+} catch (e) {}
+
 export default db;
