@@ -1,6 +1,6 @@
 /**
- * Flexible HTML/Text parser for AxisRooms & OTA reservation/cancellation emails
- * (MakeMyTrip, Goibibo, Booking.com, Agoda, Expedia, Cleartrip, Yatra, Airbnb, EaseMyTrip).
+ * HTML/Text parser tuned specifically for AxisRooms & OTA reservation/cancellation emails
+ * (Booking.com, MakeMyTrip, Goibibo, Agoda, Expedia, Cleartrip, Yatra, Airbnb, EaseMyTrip).
  */
 
 const OTA_KEYWORDS = [
@@ -16,12 +16,14 @@ const OTA_KEYWORDS = [
   { name: 'AxisRooms', patterns: [/axisrooms/i, /axis\s*rooms/i] }
 ];
 
+const IGNORED_GUEST_NAMES = new Set(['none', 'n/a', 'na', 'null', '-', 'guest', 'nil']);
+
 export function isLikelyOtaEmail({ subject = '', from = '' } = {}) {
   const hay = `${subject} ${from}`;
   if (/axisrooms|makemytrip|\bmmt\b|goibibo|booking\.com|agoda|expedia|cleartrip|yatra|airbnb|easemytrip/i.test(hay)) {
     return true;
   }
-  if (/(new\s*booking|booking\s*confirm|reservation\s*confirm|voucher|cancellation|booking\s*cancelled)/i.test(subject)) {
+  if (/(booking\s+on\s+|cancellation\s+on\s+|new\s*booking|booking\s*confirm|reservation\s*confirm|voucher|booking\s*cancelled)/i.test(subject)) {
     return true;
   }
   return false;
@@ -47,21 +49,47 @@ export function htmlToCleanText(html = '') {
     .trim();
 }
 
-function detectOtaSource(text, subject = '', from = '') {
-  // Check explicit "Channel:" or "Source:" or "OTA:" field first (common in AxisRooms emails)
-  const channelMatch = text.match(/(?:channel|ota(?:\s*name)?|booking\s*source|source)\s*[:\-]\s*([^\n,|]+)/i);
-  const channelRaw = channelMatch ? channelMatch[1].trim() : '';
+function cleanVal(raw) {
+  if (!raw) return '';
+  return String(raw)
+    .replace(/\s+/g, ' ')
+    .replace(/^[:\-\s]+/, '')
+    .replace(/[:\-\s]+$/, '')
+    .trim();
+}
 
-  const candidates = [channelRaw, subject, from, text].filter(Boolean);
+function extractField(text, regexList) {
+  for (const re of regexList) {
+    const m = text.match(re);
+    if (m && m[1]) {
+      const val = cleanVal(m[1]);
+      if (val && val !== '-' && val.toLowerCase() !== 'n/a') {
+        return val;
+      }
+    }
+  }
+  return '';
+}
+
+function detectOtaSource(text, subject = '', from = '') {
+  // Check explicit AxisRooms "Channel Name : Booking.com" first
+  const channelMatch = extractField(text, [
+    /channel\s*name\s*[:\-]?\s*([^\n,|]+)/i,
+    /booking\s+on\s+([A-Za-z0-9.\s]+?)(?:\s*\[|\n|$)/i,
+    /cancellation\s+on\s+([A-Za-z0-9.\s]+?)(?:\s*\[|\n|$)/i,
+    /(?:ota(?:\s*name)?|booking\s*source|channel|source)\s*[:\-]\s*([^\n,|]+)/i
+  ]);
+
+  const candidates = [channelMatch, subject, from, text].filter(Boolean);
   for (const chunk of candidates) {
     for (const ota of OTA_KEYWORDS) {
-      if (ota.name === 'AxisRooms') continue; // Prefer underlying OTA over AxisRooms aggregator
+      if (ota.name === 'AxisRooms') continue;
       if (ota.patterns.some(re => re.test(chunk))) {
         return ota.name;
       }
     }
   }
-  return channelRaw ? channelRaw.slice(0, 30) : 'AxisRooms';
+  return channelMatch ? channelMatch.slice(0, 30) : 'AxisRooms';
 }
 
 function parseFlexibleDate(raw) {
@@ -71,11 +99,10 @@ function parseFlexibleDate(raw) {
   // YYYY-MM-DD
   let m = cleaned.match(/\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
   if (m) {
-    const y = m[1], mo = m[2].padStart(2, '0'), d = m[3].padStart(2, '0');
-    return `${y}-${mo}-${d}`;
+    return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
   }
 
-  // DD/MM/YYYY or DD-MM-YYYY
+  // DD/MM/YYYY or DD-MM-YYYY (AxisRooms uses 27/12/2026)
   m = cleaned.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})\b/);
   if (m) {
     const d = m[1].padStart(2, '0');
@@ -86,7 +113,6 @@ function parseFlexibleDate(raw) {
     }
   }
 
-  // Named month formats: "20 Dec 2026" or "Dec 20, 2026"
   const parsed = new Date(cleaned);
   if (!isNaN(parsed.getTime())) {
     const y = parsed.getFullYear();
@@ -94,27 +120,15 @@ function parseFlexibleDate(raw) {
     const d = String(parsed.getDate()).padStart(2, '0');
     return `${y}-${mo}-${d}`;
   }
-
   return null;
 }
 
-function extractField(text, regexList) {
-  for (const re of regexList) {
-    const m = text.match(re);
-    if (m && m[1]) {
-      const val = m[1].trim().replace(/\s+/g, ' ').replace(/^[:\-]\s*/, '');
-      if (val && val !== '-' && val.toLowerCase() !== 'n/a') {
-        return val;
-      }
-    }
-  }
-  return '';
-}
-
 function extractAmount(text) {
+  // Prefer explicit "Total Amount" (NOT "Supplier Amount", "Tax", or "Commission Amount")
   const raw = extractField(text, [
-    /(?:total\s*(?:booking\s*)?amount|grand\s*total|net\s*amount|total\s*price|total\s*payable|total\s*tariff|amount\s*payable|gross\s*amount|total)\s*[:\-]\s*(?:inr|rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i,
-    /(?:inr|rs\.?)\s*([\d,]+(?:\.\d{1,2})?)/i
+    /\btotal\s*amount\s*[:\-]?\s*(?:inr|rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i,
+    /(?:grand\s*total|total\s*(?:booking\s*)?amount|total\s*price|total\s*payable|total\s*tariff|amount\s*payable|gross\s*amount)\s*[:\-]?\s*(?:inr|rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i,
+    /\bsupplier\s*amount\s*[:\-]?\s*(?:inr|rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i
   ]);
   if (!raw) return 0;
   const num = parseFloat(raw.replace(/,/g, ''));
@@ -144,70 +158,98 @@ export function matchProperty(rawHotelName, properties = []) {
 }
 
 export function parseOtaEmail({ subject = '', from = '', text = '', html = '', properties = [] }) {
-  const combinedText = [
+  // Strip AxisRooms footer so support phone (+91-70265 68280) is never picked up as guest phone
+  const rawCombined = [
     subject,
     text || '',
     html ? htmlToCleanText(html) : ''
   ].join('\n');
 
+  const combinedText = rawCombined.split(/Best Regards,\s*AxisRooms/i)[0] || rawCombined;
+
   const source = detectOtaSource(combinedText, subject, from);
   const isCancellation = /\b(cancel(?:led|ed|lation))\b/i.test(subject) ||
-    /(?:booking\s*status|status)\s*[:\-]\s*cancel/i.test(combinedText);
+    /we have received a\s+cancellation/i.test(combinedText) ||
+    /(?:booking\s*status|status)\s*[:\-]?\s*cancel/i.test(combinedText);
 
+  // AxisRooms subject has [5402761537] AND body has "Booking Confirmation Number : 5402761537"
   const otaBookingId = extractField(combinedText, [
+    /booking\s*confirmation\s*(?:number|no|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-_\/]{3,35})/i,
+    /\[([A-Z0-9\-_]{5,25})\]/,
     /(?:booking\s*(?:id|no|number|ref(?:erence)?)|reservation\s*(?:id|no|number)|cm\s*booking\s*id|axisrooms\s*id|voucher\s*(?:id|no)|confirmation\s*(?:no|number|#))\s*[:\-#]?\s*([A-Z0-9][A-Z0-9\-_\/]{3,35})/i
   ]) || '';
 
-  const guestName = extractField(combinedText, [
-    /(?:guest\s*name|primary\s*guest|customer\s*name|traveller\s*name|booked\s*by|name\s*of\s*(?:the\s*)?guest)\s*[:\-]\s*([^\n,|]{2,60})/i
-  ]) || 'OTA Guest';
+  // AxisRooms often puts "Guest Name : NONE" and the real name in "Booker Name : Yasodhan Jothi Prakash"
+  const rawGuestName = extractField(combinedText, [
+    /(?:guest\s*name|primary\s*guest)\s*[:\-]?\s*([^\n,|]{2,60})/i
+  ]);
+  const rawBookerName = extractField(combinedText, [
+    /(?:booker\s*name|customer\s*name|traveller\s*name|booked\s*by|name\s*of\s*(?:the\s*)?guest)\s*[:\-]?\s*([^\n,|]{2,60})/i
+  ]);
+
+  let guestName = 'OTA Guest';
+  if (rawGuestName && !IGNORED_GUEST_NAMES.has(rawGuestName.toLowerCase())) {
+    guestName = rawGuestName;
+  } else if (rawBookerName && !IGNORED_GUEST_NAMES.has(rawBookerName.toLowerCase())) {
+    guestName = rawBookerName;
+  }
 
   const guestEmail = extractField(combinedText, [
-    /(?:guest\s*email|customer\s*email|email\s*(?:id|address)?)\s*[:\-]\s*([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})/i
+    /(?:guest\s*email|booker\s*email|customer\s*email|email\s*(?:id|address)?)\s*[:\-]?\s*([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})/i
   ]) || '';
 
   const guestPhone = extractField(combinedText, [
-    /(?:guest\s*(?:phone|mobile|contact)|mobile\s*(?:no|number)?|phone\s*(?:no|number)?|contact\s*(?:no|number)?)\s*[:\-]\s*(\+?\d[\d\s\-]{8,16})/i
+    /(?:guest\s*(?:phone|mobile|contact)|booker\s*(?:phone|mobile|contact)|mobile\s*(?:no|number)?|phone\s*(?:no|number)?|contact\s*(?:no|number)?)\s*[:\-]?\s*(\+?\d[\d\s\-]{8,16})/i
   ]).replace(/\s+/g, '') || '';
 
-  const rawHotelName = extractField(combinedText, [
-    /(?:hotel\s*name|property\s*name|property|hotel)\s*[:\-]\s*([^\n,|]{3,80})/i
-  ]) || subject;
+  // Strip trailing property ID like "(17736196)"
+  const rawHotelName = (extractField(combinedText, [
+    /hotel\s*name\s*[:\-]?\s*([^\n,|]{3,80})/i,
+    /property\s*name\s*[:\-]?\s*([^\n,|]{3,80})/i,
+    /dear\s+([^\n,]{3,80})/i
+  ]) || subject).replace(/\(\d+\)\s*$/, '').trim();
   const matchedProp = matchProperty(rawHotelName, properties);
 
   const rawCheckIn = extractField(combinedText, [
-    /(?:check[\s\-]*in(?:\s*date)?|arrival(?:\s*date)?)\s*[:\-]\s*([^\n|]{4,30})/i
+    /check[\s\-]*in(?:\s*date)?\s*[:\-]?\s*([^\n|]{4,30})/i,
+    /arrival(?:\s*date)?\s*[:\-]?\s*([^\n|]{4,30})/i
   ]);
   const rawCheckOut = extractField(combinedText, [
-    /(?:check[\s\-]*out(?:\s*date)?|departure(?:\s*date)?)\s*[:\-]\s*([^\n|]{4,30})/i
+    /check[\s\-]*out(?:\s*date)?\s*[:\-]?\s*([^\n|]{4,30})/i,
+    /departure(?:\s*date)?\s*[:\-]?\s*([^\n|]{4,30})/i
   ]);
 
   const checkIn = parseFlexibleDate(rawCheckIn) || new Date().toISOString().slice(0, 10);
   const checkOut = parseFlexibleDate(rawCheckOut) || new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 
   const roomType = extractField(combinedText, [
-    /(?:room\s*type|room\s*category|room\s*name|accommodation)\s*[:\-]\s*([^\n,|]{2,80})/i
+    /room\s*name\s*[:\-]?\s*([^\n,|]{2,100})/i,
+    /(?:room\s*type|room\s*category|accommodation)\s*[:\-]?\s*([^\n,|]{2,100})/i
   ]) || '';
 
   const roomsRaw = extractField(combinedText, [
-    /(?:no\.?\s*of\s*rooms?|number\s*of\s*rooms?|rooms?\s*booked|total\s*rooms?|rooms?)\s*[:\-]\s*(\d{1,2})\b/i
+    /(?:number\s*of\s*rooms?|no\.?\s*of\s*rooms?|rooms?\s*booked|total\s*rooms?)\s*[:\-]?\s*(\d{1,2})\b/i
   ]);
   const rooms = Math.max(1, parseInt(roomsRaw, 10) || 1);
 
   const adultsRaw = extractField(combinedText, [
-    /(?:no\.?\s*of\s*adults?|adults?|pax|guests?)\s*[:\-]\s*(\d{1,2})\b/i
+    /(?:adults?|number\s*of\s*adults?|no\.?\s*of\s*adults?|number\s*of\s*persons?|pax)\s*[:\-]?\s*(\d{1,2})\b/i
   ]);
   const adults = Math.max(1, parseInt(adultsRaw, 10) || 1);
 
   const childrenRaw = extractField(combinedText, [
-    /(?:no\.?\s*of\s*children|children|kids?)\s*[:\-]\s*(\d{1,2})\b/i
+    /(?:children|no\.?\s*of\s*children|kids?)\s*[:\-]?\s*(\d{1,2})\b/i
   ]);
   const children = Math.max(0, parseInt(childrenRaw, 10) || 0);
 
   const amount = extractAmount(combinedText);
 
-  const isPrepaid = /\b(prepaid|paid\s*online|payment\s*received|collect\s*from\s*ota|virtual\s*card|vcc|already\s*paid)\b/i.test(combinedText) &&
-    !/\b(pay\s*at\s*hotel|collect\s*at\s*hotel|pay\s*at\s*property|postpaid|unpaid)\b/i.test(combinedText);
+  const paymentStatusRaw = extractField(combinedText, [
+    /payment\s*status\s*[:\-]?\s*([^\n,|]{2,40})/i
+  ]);
+
+  const isPayAtHotel = /pay\s*at\s*hotel|collect\s*at\s*hotel|pay\s*at\s*property|postpaid|unpaid/i.test(paymentStatusRaw || combinedText);
+  const isPrepaid = !isPayAtHotel && /prepaid|paid\s*online|payment\s*received|collect\s*from\s*ota|virtual\s*card|vcc|already\s*paid|\bpaid\b/i.test(paymentStatusRaw || combinedText);
 
   const status = isCancellation
     ? `Cancelled (${source})`
@@ -219,7 +261,7 @@ export function parseOtaEmail({ subject = '', from = '', text = '', html = '', p
   const noteParts = [`[OTA: ${source}]`];
   if (otaBookingId) noteParts.push(`Ref: ${otaBookingId}`);
   if (roomType) noteParts.push(`Room: ${roomType}`);
-  noteParts.push(`Source Subject: ${subject.slice(0, 120)}`);
+  if (paymentStatusRaw) noteParts.push(`Payment: ${paymentStatusRaw}`);
 
   return {
     eventType: isCancellation ? 'CANCELLATION' : 'NEW_BOOKING',
