@@ -1428,6 +1428,24 @@ function isProtectedBooking(booking) {
   return false;
 }
 
+// Dedicated Check-In endpoint (marks guest checked in WITHOUT altering original paid/payment status)
+app.post('/api/bookings/:id/check-in', (req, res) => {
+  try {
+    const current = db.prepare('SELECT id, status, checked_in FROM bookings WHERE id = ?').get(req.params.id);
+    if (!current) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    if (String(current.status || '').toLowerCase().includes('cancel')) {
+      return res.status(400).json({ error: 'Cannot check in a cancelled booking.' });
+    }
+    const checkedInAt = new Date().toISOString();
+    db.prepare('UPDATE bookings SET checked_in = 1, checked_in_at = ? WHERE id = ?').run(checkedInAt, current.id);
+    res.json({ success: true, checked_in: 1, checked_in_at: checkedInAt });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.put('/api/bookings/:id', (req, res) => {
   const { checkIn, checkOut, status, amount, adults, children, notes } = req.body;
   try {

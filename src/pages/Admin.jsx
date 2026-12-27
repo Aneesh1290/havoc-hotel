@@ -2015,12 +2015,38 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   const [viewingBooking, setViewingBooking] = useState(null);
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState('all');
-  const [bookingSourceTab, setBookingSourceTab] = useState('all'); // 'all' | 'direct' | 'ota'
+  const [bookingSourceTab, setBookingSourceTab] = useState('all'); // 'all' | 'direct' | 'ota' | 'upcoming' | 'checked_in' | 'cancelled'
   const [syncingOtas, setSyncingOtas] = useState(false);
+  const [checkingInId, setCheckingInId] = useState(null);
+  const [checkedInMap, setCheckedInMap] = useState({});
 
   const isOtaBooking = (b) => {
     const src = String(b?.source || '').trim().toUpperCase();
     return Boolean((src && src !== 'DIRECT' && src !== 'WEBSITE') || b?.ota_booking_id);
+  };
+
+  const isCancelledBooking = (b) => String(b?.status || '').toLowerCase().includes('cancel');
+  const isCheckedInBooking = (b) => Boolean(b?.checked_in) || Boolean(checkedInMap[b?.id]) || String(b?.status || '').toLowerCase().includes('checked in');
+  const isUpcomingBooking = (b) => !isCancelledBooking(b) && !isCheckedInBooking(b);
+
+  const handleCheckIn = async (booking) => {
+    if (!window.confirm(`Mark ${booking.name || 'this guest'} as Checked In?`)) return;
+    setCheckingInId(booking.id);
+    try {
+      const res = await fetch(`/api/bookings/${encodeURIComponent(booking.id)}/check-in`, {
+        method: 'POST'
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCheckedInMap(prev => ({ ...prev, [booking.id]: data.checked_in_at || true }));
+      } else {
+        alert(data.error || 'Failed to mark as checked in.');
+      }
+    } catch {
+      alert('Error marking guest as checked in.');
+    } finally {
+      setCheckingInId(null);
+    }
   };
 
   const handleSyncOtas = async () => {
@@ -2119,9 +2145,12 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
       if (!matchId && !matchName) return false;
     }
 
-    // Source tab filter (All | Direct | OTA)
+    // Source & status tab filter
     if (bookingSourceTab === 'direct' && isOtaBooking(b)) return false;
     if (bookingSourceTab === 'ota' && !isOtaBooking(b)) return false;
+    if (bookingSourceTab === 'upcoming' && !isUpcomingBooking(b)) return false;
+    if (bookingSourceTab === 'checked_in' && !isCheckedInBooking(b)) return false;
+    if (bookingSourceTab === 'cancelled' && !isCancelledBooking(b)) return false;
 
     const q = (searchQuery || '').toLowerCase();
     const nameStr = (b.name || '').toLowerCase();
@@ -2767,12 +2796,15 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
         })}
       </div>
 
-      {/* Direct vs OTA Filter Tabs */}
+      {/* Booking Category & Status Filter Tabs */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
         {[
           { id: 'all', label: `All Bookings (${bookings.length})` },
           { id: 'direct', label: `Direct (${bookings.filter(b => !isOtaBooking(b)).length})` },
-          { id: 'ota', label: `OTA Bookings (${bookings.filter(b => isOtaBooking(b)).length})` }
+          { id: 'ota', label: `OTA Bookings (${bookings.filter(b => isOtaBooking(b)).length})` },
+          { id: 'upcoming', label: `Upcoming (${bookings.filter(isUpcomingBooking).length})` },
+          { id: 'checked_in', label: `Checked In (${bookings.filter(isCheckedInBooking).length})` },
+          { id: 'cancelled', label: `Cancelled (${bookings.filter(isCancelledBooking).length})` }
         ].map(tab => (
           <button
             key={tab.id}
@@ -2888,13 +2920,44 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
                   )}
                 </td>
                 <td data-label="Status" style={tdStyle}>
-                  <span style={{ padding: '6px 12px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600, 
-                    color: b.status?.includes('Confirmed') ? '#10B981' : b.status === 'Checked In' ? '#3B82F6' : b.status?.includes('Cancelled') ? '#DC2626' : '#F59E0B',
-                    backgroundColor: b.status?.includes('Confirmed') ? '#ECFDF5' : b.status === 'Checked In' ? '#EFF6FF' : b.status?.includes('Cancelled') ? '#FEE2E2' : '#FEF3C7' }}>
-                    {b.status}
-                  </span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                    <span style={{ padding: '6px 12px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600, 
+                      color: b.status?.includes('Confirmed') ? '#10B981' : b.status === 'Checked In' ? '#3B82F6' : b.status?.includes('Cancelled') ? '#DC2626' : '#F59E0B',
+                      backgroundColor: b.status?.includes('Confirmed') ? '#ECFDF5' : b.status === 'Checked In' ? '#EFF6FF' : b.status?.includes('Cancelled') ? '#FEE2E2' : '#FEF3C7' }}>
+                      {b.status}
+                    </span>
+                    {isCheckedInBooking(b) && (
+                      <span style={{ padding: '3px 9px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, backgroundColor: '#DBEAFE', color: '#1E40AF', border: '1px solid #93C5FD' }}>
+                        ✓ Checked In
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className="actions-cell" style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  {!isCancelledBooking(b) && !isCheckedInBooking(b) && (
+                    <button
+                      type="button"
+                      onClick={() => handleCheckIn(b)}
+                      disabled={checkingInId === b.id}
+                      title="Mark guest as checked in"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        marginRight: 6,
+                        padding: '6px 10px',
+                        borderRadius: 6,
+                        border: '1px solid #86EFAC',
+                        backgroundColor: '#DCFCE7',
+                        color: '#15803D',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        cursor: checkingInId === b.id ? 'not-allowed' : 'pointer'
+                      }}
+                    >
+                      <Check size={13} /> {checkingInId === b.id ? '...' : 'Check In'}
+                    </button>
+                  )}
                   <button
                     onClick={() => setViewingBooking(b)}
                     title="View complete booking order details"

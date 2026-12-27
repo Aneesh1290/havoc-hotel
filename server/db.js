@@ -366,6 +366,8 @@ try { db.exec("ALTER TABLE bookings ADD COLUMN source TEXT DEFAULT 'DIRECT'"); }
 try { db.exec("ALTER TABLE bookings ADD COLUMN ota_booking_id TEXT"); } catch (e) {}
 try { db.exec("ALTER TABLE bookings ADD COLUMN payment_ref TEXT"); } catch (e) {}
 try { db.exec("ALTER TABLE bookings ADD COLUMN pricing_json TEXT"); } catch (e) {}
+try { db.exec("ALTER TABLE bookings ADD COLUMN checked_in INTEGER DEFAULT 0"); } catch (e) {}
+try { db.exec("ALTER TABLE bookings ADD COLUMN checked_in_at TEXT"); } catch (e) {}
 
 // Ensure non-cancelled OTA bookings are marked as Paid if not explicitly Pay at Hotel
 try {
