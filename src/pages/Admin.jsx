@@ -2679,6 +2679,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
           <thead style={{ backgroundColor: '#F9FAFB' }}>
             <tr>
               <th style={{ ...thStyle, whiteSpace: 'nowrap' }}>Booking ID</th>
+              <th style={{ ...thStyle, whiteSpace: 'nowrap' }}>Channel Name</th>
               <th style={thStyle}>Guest Name</th>
               <th style={thStyle}>Hotel</th>
               <th style={thStyle}>Check In - Check Out</th>
@@ -2706,28 +2707,42 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
                   >
                     {formatOrderNumber(b)}
                   </button>
-                  {isOtaBooking(b) && (
-                    <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                </td>
+                <td data-label="Channel" style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
+                  {isOtaBooking(b) ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                       <span style={{
                         display: 'inline-block',
                         width: 'fit-content',
-                        padding: '2px 7px',
-                        borderRadius: 6,
-                        fontSize: '0.66rem',
-                        fontWeight: 800,
-                        letterSpacing: '0.04em',
+                        padding: '4px 10px',
+                        borderRadius: 20,
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
                         backgroundColor: '#FEF3C7',
                         color: '#92400E',
                         border: '1px solid #FDE68A'
                       }}>
-                        {(b.source || 'OTA').toUpperCase()}
+                        {b.source || 'OTA'}
                       </span>
                       {b.ota_booking_id && (
                         <span style={{ fontSize: '0.7rem', color: '#6B7280', fontFamily: 'monospace' }}>
-                          {b.ota_booking_id}
+                          #{b.ota_booking_id}
                         </span>
                       )}
                     </div>
+                  ) : (
+                    <span style={{
+                      display: 'inline-block',
+                      padding: '4px 10px',
+                      borderRadius: 20,
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      backgroundColor: '#EFF6FF',
+                      color: '#1E40AF',
+                      border: '1px solid #BFDBFE'
+                    }}>
+                      Direct Booking
+                    </span>
                   )}
                 </td>
                 <td data-label="Guest" style={{ ...tdStyle, fontWeight: 500, color: '#111827', textAlign: 'right' }}>
@@ -2837,7 +2852,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
                 </td>
               </tr>
             ))}
-            {filteredBookings.length === 0 && <tr><td colSpan="7" style={{padding: 40, textAlign: 'center'}}>No bookings found.</td></tr>}
+            {filteredBookings.length === 0 && <tr><td colSpan="8" style={{padding: 40, textAlign: 'center'}}>No bookings found.</td></tr>}
           </tbody>
         </table>
         </div>
