@@ -1894,6 +1894,33 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   const [viewingBooking, setViewingBooking] = useState(null);
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState('all');
+  const [bookingSourceTab, setBookingSourceTab] = useState('all'); // 'all' | 'direct' | 'ota'
+  const [syncingOtas, setSyncingOtas] = useState(false);
+
+  const isOtaBooking = (b) => {
+    const src = String(b?.source || '').trim().toUpperCase();
+    return Boolean((src && src !== 'DIRECT' && src !== 'WEBSITE') || b?.ota_booking_id);
+  };
+
+  const handleSyncOtas = async () => {
+    setSyncingOtas(true);
+    try {
+      const res = await fetch('/api/ota/sync', { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        alert(`OTA Email Sync Complete!\n\nScanned: ${data.scanned}\nImported: ${data.imported}\nCancelled: ${data.cancelled || 0}\nSkipped: ${data.skipped}\nFailed: ${data.failed}`);
+        if (data.imported > 0 || data.cancelled > 0) {
+          window.location.reload();
+        }
+      } else {
+        alert(data.message || data.error || 'OTA Sync could not run. Please check OTA_IMAP_USER and OTA_IMAP_PASS env vars.');
+      }
+    } catch {
+      alert('Error connecting to server for OTA sync.');
+    } finally {
+      setSyncingOtas(false);
+    }
+  };
 
   const formatOrderNumber = (bookingOrId) => {
     const isObj = bookingOrId && typeof bookingOrId === 'object';
@@ -1971,15 +1998,23 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
       if (!matchId && !matchName) return false;
     }
 
+    // Source tab filter (All | Direct | OTA)
+    if (bookingSourceTab === 'direct' && isOtaBooking(b)) return false;
+    if (bookingSourceTab === 'ota' && !isOtaBooking(b)) return false;
+
     const q = (searchQuery || '').toLowerCase();
     const nameStr = (b.name || '').toLowerCase();
     const hotelStr = (b.hotelName || '').toLowerCase();
     const idStr = (b.id != null ? String(b.id) : '').toLowerCase();
     const statusStr = (b.status || '').toLowerCase();
+    const sourceStr = (b.source || '').toLowerCase();
+    const otaRefStr = (b.ota_booking_id || '').toLowerCase();
     return nameStr.includes(q) || 
            hotelStr.includes(q) || 
            idStr.includes(q) || 
-           statusStr.includes(q);
+           statusStr.includes(q) ||
+           sourceStr.includes(q) ||
+           otaRefStr.includes(q);
   });
 
   // If viewing a single booking order detail page (Shopify / Havoc CRM style)
@@ -2356,24 +2391,47 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
               : `Showing reservations specifically for ${selectedPropertyObj?.name}.`}
           </p>
         </div>
-        <button
-          onClick={() => exportCorporateHotelExcel({ bookings: filteredBookings, properties, rooms, filterHotel: selectedPropertyId, filterDate: 'all' })}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            backgroundColor: '#059669',
-            color: 'white',
-            padding: '10px 18px',
-            borderRadius: 8,
-            fontWeight: 600,
-            fontSize: '0.9rem',
-            border: 'none',
-            cursor: 'pointer'
-          }}
-        >
-          <FileSpreadsheet size={16} /> Export to Excel
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={handleSyncOtas}
+            disabled={syncingOtas}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              backgroundColor: '#1E40AF',
+              color: 'white',
+              padding: '10px 18px',
+              borderRadius: 8,
+              fontWeight: 600,
+              fontSize: '0.9rem',
+              border: 'none',
+              cursor: syncingOtas ? 'not-allowed' : 'pointer',
+              opacity: syncingOtas ? 0.7 : 1
+            }}
+          >
+            <RotateCcw size={16} /> {syncingOtas ? 'Syncing OTAs...' : 'Sync OTAs'}
+          </button>
+          <button
+            onClick={() => exportCorporateHotelExcel({ bookings: filteredBookings, properties, rooms, filterHotel: selectedPropertyId, filterDate: 'all' })}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              backgroundColor: '#059669',
+              color: 'white',
+              padding: '10px 18px',
+              borderRadius: 8,
+              fontWeight: 600,
+              fontSize: '0.9rem',
+              border: 'none',
+              cursor: 'pointer'
+            }}
+          >
+            <FileSpreadsheet size={16} /> Export to Excel
+          </button>
+        </div>
       </div>
 
       {/* Property Selector Cards */}
@@ -2534,6 +2592,33 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
         })}
       </div>
 
+      {/* Direct vs OTA Filter Tabs */}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+        {[
+          { id: 'all', label: `All Bookings (${bookings.length})` },
+          { id: 'direct', label: `Direct (${bookings.filter(b => !isOtaBooking(b)).length})` },
+          { id: 'ota', label: `OTA Bookings (${bookings.filter(b => isOtaBooking(b)).length})` }
+        ].map(tab => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setBookingSourceTab(tab.id)}
+            style={{
+              padding: '8px 16px',
+              borderRadius: 20,
+              fontSize: '0.84rem',
+              fontWeight: 700,
+              border: bookingSourceTab === tab.id ? '1px solid #1E40AF' : '1px solid #D1D5DB',
+              backgroundColor: bookingSourceTab === tab.id ? '#EFF6FF' : 'white',
+              color: bookingSourceTab === tab.id ? '#1E40AF' : '#4B5563',
+              cursor: 'pointer'
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       <div style={{ backgroundColor: 'white', borderRadius: 16, border: '1px solid #E5E7EB', overflow: 'hidden' }}>
         <div className="admin-table-responsive" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', width: '100%' }}>
         <table className="mobile-card-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
@@ -2567,6 +2652,29 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
                   >
                     {formatOrderNumber(b)}
                   </button>
+                  {isOtaBooking(b) && (
+                    <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <span style={{
+                        display: 'inline-block',
+                        width: 'fit-content',
+                        padding: '2px 7px',
+                        borderRadius: 6,
+                        fontSize: '0.66rem',
+                        fontWeight: 800,
+                        letterSpacing: '0.04em',
+                        backgroundColor: '#FEF3C7',
+                        color: '#92400E',
+                        border: '1px solid #FDE68A'
+                      }}>
+                        {(b.source || 'OTA').toUpperCase()}
+                      </span>
+                      {b.ota_booking_id && (
+                        <span style={{ fontSize: '0.7rem', color: '#6B7280', fontFamily: 'monospace' }}>
+                          {b.ota_booking_id}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </td>
                 <td data-label="Guest" style={{ ...tdStyle, fontWeight: 500, color: '#111827', textAlign: 'right' }}>
                   <div style={{ fontWeight: 600, color: '#111827' }}>{b.name}</div>

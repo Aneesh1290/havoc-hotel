@@ -100,6 +100,19 @@ db.exec(`
     used INTEGER DEFAULT 0,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
   );
+
+  CREATE TABLE IF NOT EXISTS ota_email_sync_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id TEXT UNIQUE,
+    imap_uid INTEGER,
+    ota_source TEXT,
+    ota_booking_id TEXT,
+    booking_id INTEGER,
+    subject TEXT,
+    status TEXT DEFAULT 'IMPORTED',
+    error_message TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
   CREATE TABLE IF NOT EXISTS offers (
     id INTEGER PRIMARY KEY,
     title TEXT NOT NULL,
@@ -344,5 +357,9 @@ try {
 try {
   db.exec("ALTER TABLE pending_payment_holds ADD COLUMN items_json TEXT");
 } catch (e) {}
+
+try { db.exec("ALTER TABLE bookings ADD COLUMN source TEXT DEFAULT 'DIRECT'"); } catch (e) {}
+try { db.exec("ALTER TABLE bookings ADD COLUMN ota_booking_id TEXT"); } catch (e) {}
+try { db.exec("ALTER TABLE bookings ADD COLUMN payment_ref TEXT"); } catch (e) {}
 
 export default db;

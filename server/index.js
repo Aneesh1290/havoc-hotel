@@ -9,6 +9,7 @@ import db, { dbPath, dataDir as dbDataDir } from './db.js';
 import { sendBookingConfirmationEmail, sendPaymentLinkEmail, getMailTransporter } from './emailService.js';
 import { sendBookingConfirmationWhatsApp, sendPaymentLinkWhatsApp } from './whatsappService.js';
 import { createResetOtp, verifyAndConsumeOtp, sendResetAlertNotifications } from './passwordResetService.js';
+import { runOtaEmailSync, getOtaSyncStatus, startOtaEmailPoller } from './otaEmailSync.js';
 import { initiateSale, verifyCallbackHash, checkTransactionStatus, checkIciciPaymentStatus, refundTransaction, getConfig } from './iciciPgService.js';
 import { 
   logGatewayAdvice, 
@@ -1704,6 +1705,24 @@ app.post('/api/guests/reset-password', async (req, res) => {
   }
 });
 
+// --- AXISROOMS / OTA EMAIL SYNC API ---
+app.post('/api/ota/sync', async (req, res) => {
+  try {
+    const result = await runOtaEmailSync({ manual: true });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/ota/logs', (req, res) => {
+  try {
+    res.json({ success: true, ...getOtaSyncStatus() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Serve the React frontend in production
 app.use(express.static(path.join(process.cwd(), 'dist')));
 
@@ -1714,4 +1733,5 @@ app.use((req, res) => {
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
+  startOtaEmailPoller(60000);
 });
