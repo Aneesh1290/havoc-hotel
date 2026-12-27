@@ -83,12 +83,20 @@ app.post('/api/login', (req, res) => {
       allowedProps = [];
     }
 
+    let allowedTabs = [];
+    try {
+      allowedTabs = admin.allowedTabs ? JSON.parse(admin.allowedTabs) : [];
+    } catch (e) {
+      allowedTabs = [];
+    }
+
     const userData = {
       id: admin.id,
       username: admin.username,
       name: admin.name || admin.username,
       role: admin.role || (admin.username === 'admin' ? 'superadmin' : 'staff'),
-      allowedProperties: allowedProps
+      allowedProperties: allowedProps,
+      allowedTabs
     };
 
     const token = jwt.sign(userData, JWT_SECRET, { expiresIn: '24h' });
@@ -101,7 +109,7 @@ app.post('/api/login', (req, res) => {
 // Get all dashboard users / staff
 app.get('/api/admin/users', (req, res) => {
   try {
-    const users = db.prepare('SELECT id, username, name, role, allowedProperties FROM admins').all();
+    const users = db.prepare('SELECT id, username, name, role, allowedProperties, allowedTabs FROM admins').all();
     const formatted = users.map(u => {
       let props = [];
       try {
@@ -109,9 +117,16 @@ app.get('/api/admin/users', (req, res) => {
       } catch (e) {
         props = [];
       }
+      let tabs = [];
+      try {
+        tabs = u.allowedTabs ? JSON.parse(u.allowedTabs) : [];
+      } catch (e) {
+        tabs = [];
+      }
       return {
         ...u,
-        allowedProperties: props
+        allowedProperties: props,
+        allowedTabs: tabs
       };
     });
     res.json(formatted);
@@ -122,7 +137,7 @@ app.get('/api/admin/users', (req, res) => {
 
 // Create new dashboard user with property permissions
 app.post('/api/admin/users', (req, res) => {
-  const { username, password, name, role, allowedProperties } = req.body;
+  const { username, password, name, role, allowedProperties, allowedTabs } = req.body;
   if (!username || !password) {
     return res.status(400).json({ error: 'Username and password are required' });
   }
@@ -135,12 +150,13 @@ app.post('/api/admin/users', (req, res) => {
 
     const hash = bcrypt.hashSync(password, 10);
     const propsJson = JSON.stringify(Array.isArray(allowedProperties) ? allowedProperties : []);
+    const tabsJson = JSON.stringify(Array.isArray(allowedTabs) ? allowedTabs : []);
     const userRole = role || 'staff';
     const userName = name || username.trim();
 
     const info = db.prepare(
-      'INSERT INTO admins (username, password_hash, name, role, allowedProperties) VALUES (?, ?, ?, ?, ?)'
-    ).run(username.trim(), hash, userName, userRole, propsJson);
+      'INSERT INTO admins (username, password_hash, name, role, allowedProperties, allowedTabs) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(username.trim(), hash, userName, userRole, propsJson, tabsJson);
 
     res.json({
       success: true,
@@ -149,7 +165,8 @@ app.post('/api/admin/users', (req, res) => {
         username: username.trim(),
         name: userName,
         role: userRole,
-        allowedProperties: Array.isArray(allowedProperties) ? allowedProperties : []
+        allowedProperties: Array.isArray(allowedProperties) ? allowedProperties : [],
+        allowedTabs: Array.isArray(allowedTabs) ? allowedTabs : []
       }
     });
   } catch (error) {
@@ -160,7 +177,7 @@ app.post('/api/admin/users', (req, res) => {
 // Update dashboard user permissions or details
 app.put('/api/admin/users/:id', (req, res) => {
   const { id } = req.params;
-  const { name, role, allowedProperties, password } = req.body;
+  const { name, role, allowedProperties, allowedTabs, password } = req.body;
 
   try {
     const user = db.prepare('SELECT * FROM admins WHERE id = ?').get(id);
@@ -173,14 +190,17 @@ app.put('/api/admin/users/:id', (req, res) => {
     const updatedProps = allowedProperties !== undefined 
       ? JSON.stringify(Array.isArray(allowedProperties) ? allowedProperties : [])
       : user.allowedProperties;
+    const updatedTabs = allowedTabs !== undefined
+      ? JSON.stringify(Array.isArray(allowedTabs) ? allowedTabs : [])
+      : (user.allowedTabs || '[]');
 
     if (password && password.trim()) {
       const hash = bcrypt.hashSync(password.trim(), 10);
-      db.prepare('UPDATE admins SET name = ?, role = ?, allowedProperties = ?, password_hash = ? WHERE id = ?')
-        .run(updatedName, updatedRole, updatedProps, hash, id);
+      db.prepare('UPDATE admins SET name = ?, role = ?, allowedProperties = ?, allowedTabs = ?, password_hash = ? WHERE id = ?')
+        .run(updatedName, updatedRole, updatedProps, updatedTabs, hash, id);
     } else {
-      db.prepare('UPDATE admins SET name = ?, role = ?, allowedProperties = ? WHERE id = ?')
-        .run(updatedName, updatedRole, updatedProps, id);
+      db.prepare('UPDATE admins SET name = ?, role = ?, allowedProperties = ?, allowedTabs = ? WHERE id = ?')
+        .run(updatedName, updatedRole, updatedProps, updatedTabs, id);
     }
 
     res.json({ success: true, message: 'User updated successfully' });

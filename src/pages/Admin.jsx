@@ -11,6 +11,18 @@ import {
 import { format, isSameDay, isAfter, isBefore, parseISO, startOfDay } from 'date-fns';
 import { exportCorporateHotelExcel } from '../utils/excelExporter';
 
+const STAFF_MENU_TABS = [
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'guests', label: 'Registered Guests' },
+  { id: 'bookings', label: 'Bookings' },
+  { id: 'properties', label: 'Properties' },
+  { id: 'rooms', label: 'Rooms' },
+  { id: 'payments', label: 'Payments' },
+  { id: 'reports', label: 'Reports' },
+  { id: 'offers', label: 'Offers & Packages' },
+  { id: 'settings', label: 'Settings' }
+];
+
 export default function Admin() {
   const { properties, bookings, inventoryAlerts, addProperty, removeProperty, updateProperty, rooms, addRoomType, removeRoomType, updateRoomType, removeBooking } = useHotels();
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -155,6 +167,16 @@ export default function Admin() {
   });
   const [showProfileEdit, setShowProfileEdit] = useState(false);
   const [profileForm, setProfileForm] = useState(adminProfile);
+
+  // Auto-redirect logged-in staff to their first permitted tab (must stay above conditional returns)
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    const isSA = !loggedInUser || loggedInUser.role === 'superadmin' || loggedInUser.username === 'admin';
+    const tabs = Array.isArray(loggedInUser?.allowedTabs) ? loggedInUser.allowedTabs : [];
+    if (!isSA && tabs.length > 0 && !tabs.includes(activeTab)) {
+      setActiveTab(tabs[0]);
+    }
+  }, [isLoggedIn, loggedInUser, activeTab]);
 
   const saveProfile = () => {
     const firstName = profileForm.name.split(' ')[0];
@@ -355,6 +377,13 @@ export default function Admin() {
   // Filter properties and bookings based on user permissions
   const isSuperAdmin = !loggedInUser || loggedInUser.role === 'superadmin' || loggedInUser.username === 'admin';
   const allowedPropIds = loggedInUser?.allowedProperties || [];
+  const allowedTabIds = Array.isArray(loggedInUser?.allowedTabs) ? loggedInUser.allowedTabs : [];
+  const canViewTab = (tabId) => {
+    if (isSuperAdmin) return true;
+    if (tabId === 'users') return false;
+    if (allowedTabIds.length === 0) return true;
+    return allowedTabIds.includes(tabId);
+  };
 
   const accessibleProperties = isSuperAdmin
     ? properties
@@ -395,18 +424,18 @@ export default function Admin() {
         </div>
         
         <div style={{ padding: '20px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <NavItem icon={<LayoutDashboard size={20} />} label="Dashboard" active={activeTab === 'dashboard'} onClick={() => { setActiveTab('dashboard'); setMobileSidebarOpen(false); }} />
+          {canViewTab('dashboard') && <NavItem icon={<LayoutDashboard size={20} />} label="Dashboard" active={activeTab === 'dashboard'} onClick={() => { setActiveTab('dashboard'); setMobileSidebarOpen(false); }} />}
           {isSuperAdmin && (
             <NavItem icon={<ShieldCheck size={20} />} label="Staff & Permissions" active={activeTab === 'users'} onClick={() => { setActiveTab('users'); setMobileSidebarOpen(false); }} />
           )}
-          <NavItem icon={<Users size={20} />} label="Registered Guests" active={activeTab === 'guests'} onClick={() => { setActiveTab('guests'); setMobileSidebarOpen(false); }} />
-          <NavItem icon={<CalendarDays size={20} />} label="Bookings" active={activeTab === 'bookings'} onClick={() => { setActiveTab('bookings'); setMobileSidebarOpen(false); }} />
-          <NavItem icon={<Building2 size={20} />} label="Properties" active={activeTab === 'properties'} onClick={() => { setActiveTab('properties'); setMobileSidebarOpen(false); }} />
-          <NavItem icon={<BedDouble size={20} />} label="Rooms" active={activeTab === 'rooms'} onClick={() => { setActiveTab('rooms'); setMobileSidebarOpen(false); }} />
-          <NavItem icon={<CreditCard size={20} />} label="Payments" active={activeTab === 'payments'} onClick={() => { setActiveTab('payments'); setMobileSidebarOpen(false); }} />
-          <NavItem icon={<FileText size={20} />} label="Reports" active={activeTab === 'reports'} onClick={() => { setActiveTab('reports'); setMobileSidebarOpen(false); }} />
-          <NavItem icon={<Tag size={20} />} label="Offers & Packages" active={activeTab === 'offers'} onClick={() => { setActiveTab('offers'); setMobileSidebarOpen(false); }} />
-          <NavItem icon={<Settings size={20} />} label="Settings" active={activeTab === 'settings'} onClick={() => { setActiveTab('settings'); setMobileSidebarOpen(false); }} />
+          {canViewTab('guests') && <NavItem icon={<Users size={20} />} label="Registered Guests" active={activeTab === 'guests'} onClick={() => { setActiveTab('guests'); setMobileSidebarOpen(false); }} />}
+          {canViewTab('bookings') && <NavItem icon={<CalendarDays size={20} />} label="Bookings" active={activeTab === 'bookings'} onClick={() => { setActiveTab('bookings'); setMobileSidebarOpen(false); }} />}
+          {canViewTab('properties') && <NavItem icon={<Building2 size={20} />} label="Properties" active={activeTab === 'properties'} onClick={() => { setActiveTab('properties'); setMobileSidebarOpen(false); }} />}
+          {canViewTab('rooms') && <NavItem icon={<BedDouble size={20} />} label="Rooms" active={activeTab === 'rooms'} onClick={() => { setActiveTab('rooms'); setMobileSidebarOpen(false); }} />}
+          {canViewTab('payments') && <NavItem icon={<CreditCard size={20} />} label="Payments" active={activeTab === 'payments'} onClick={() => { setActiveTab('payments'); setMobileSidebarOpen(false); }} />}
+          {canViewTab('reports') && <NavItem icon={<FileText size={20} />} label="Reports" active={activeTab === 'reports'} onClick={() => { setActiveTab('reports'); setMobileSidebarOpen(false); }} />}
+          {canViewTab('offers') && <NavItem icon={<Tag size={20} />} label="Offers & Packages" active={activeTab === 'offers'} onClick={() => { setActiveTab('offers'); setMobileSidebarOpen(false); }} />}
+          {canViewTab('settings') && <NavItem icon={<Settings size={20} />} label="Settings" active={activeTab === 'settings'} onClick={() => { setActiveTab('settings'); setMobileSidebarOpen(false); }} />}
         </div>
       </aside>
 
@@ -899,7 +928,8 @@ function UsersManagementView({ properties = [] }) {
     password: '',
     name: '',
     role: 'staff',
-    allowedProperties: []
+    allowedProperties: [],
+    allowedTabs: STAFF_MENU_TABS.map(t => t.id)
   });
 
   const loadUsers = async () => {
@@ -929,7 +959,8 @@ function UsersManagementView({ properties = [] }) {
       password: '',
       name: '',
       role: 'staff',
-      allowedProperties: []
+      allowedProperties: [],
+      allowedTabs: STAFF_MENU_TABS.map(t => t.id)
     });
     setShowModal(true);
   };
@@ -942,7 +973,8 @@ function UsersManagementView({ properties = [] }) {
       password: '',
       name: user.name || '',
       role: user.role || 'staff',
-      allowedProperties: Array.isArray(user.allowedProperties) ? user.allowedProperties : []
+      allowedProperties: Array.isArray(user.allowedProperties) ? user.allowedProperties : [],
+      allowedTabs: Array.isArray(user.allowedTabs) && user.allowedTabs.length > 0 ? user.allowedTabs : STAFF_MENU_TABS.map(t => t.id)
     });
     setShowModal(true);
   };
@@ -972,6 +1004,24 @@ function UsersManagementView({ properties = [] }) {
     }));
   };
 
+  const toggleTabPermission = (tabId) => {
+    setUserForm(prev => {
+      const current = prev.allowedTabs || [];
+      if (current.includes(tabId)) {
+        return { ...prev, allowedTabs: current.filter(id => id !== tabId) };
+      }
+      return { ...prev, allowedTabs: [...current, tabId] };
+    });
+  };
+
+  const handleSelectAllTabs = () => {
+    setUserForm(prev => ({ ...prev, allowedTabs: STAFF_MENU_TABS.map(t => t.id) }));
+  };
+
+  const handleClearAllTabs = () => {
+    setUserForm(prev => ({ ...prev, allowedTabs: [] }));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!userForm.username.trim()) {
@@ -987,7 +1037,8 @@ function UsersManagementView({ properties = [] }) {
         const payload = {
           name: userForm.name.trim(),
           role: userForm.role,
-          allowedProperties: userForm.allowedProperties
+          allowedProperties: userForm.allowedProperties,
+          allowedTabs: userForm.allowedTabs
         };
         if (userForm.password.trim()) {
           payload.password = userForm.password.trim();
@@ -1015,7 +1066,8 @@ function UsersManagementView({ properties = [] }) {
             password: userForm.password.trim(),
             name: userForm.name.trim() || userForm.username.trim(),
             role: userForm.role,
-            allowedProperties: userForm.allowedProperties
+            allowedProperties: userForm.allowedProperties,
+            allowedTabs: userForm.allowedTabs
           })
         });
         const data = await res.json();
@@ -1316,6 +1368,75 @@ function UsersManagementView({ properties = [] }) {
                               Granted
                             </span>
                           )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Visible Menu Options / Tabs */}
+              <div style={{ marginBottom: 24, paddingTop: 18, borderTop: '1px solid #E5E7EB' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <div>
+                    <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#111827' }}>
+                      Visible Menu Options
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: '#6B7280' }}>
+                      Select which sidebar tabs this staff member can see and access.
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={handleSelectAllTabs}
+                      style={{ fontSize: '0.75rem', color: '#2563EB', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+                    >
+                      Select All
+                    </button>
+                    <span style={{ color: '#CBD5E1' }}>|</span>
+                    <button
+                      type="button"
+                      onClick={handleClearAllTabs}
+                      style={{ fontSize: '0.75rem', color: '#6B7280', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                {userForm.role === 'superadmin' ? (
+                  <div style={{ padding: '12px', borderRadius: 8, backgroundColor: '#ECFDF5', border: '1px solid #A7F3D0', fontSize: '0.82rem', color: '#065F46', fontWeight: 500 }}>
+                    Super Admins always have access to all menu tabs including Staff &amp; Permissions.
+                  </div>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 8 }}>
+                    {STAFF_MENU_TABS.map(tab => {
+                      const isChecked = (userForm.allowedTabs || []).includes(tab.id);
+                      return (
+                        <label
+                          key={tab.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 10,
+                            padding: '9px 12px',
+                            borderRadius: 8,
+                            backgroundColor: isChecked ? '#EFF6FF' : 'white',
+                            border: isChecked ? '1.5px solid #3B82F6' : '1px solid #E2E8F0',
+                            cursor: 'pointer',
+                            fontSize: '0.85rem',
+                            fontWeight: 600,
+                            color: isChecked ? '#1E40AF' : '#374151'
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleTabPermission(tab.id)}
+                            style={{ width: 16, height: 16, accentColor: '#1E40AF', cursor: 'pointer' }}
+                          />
+                          <span>{tab.label}</span>
                         </label>
                       );
                     })}

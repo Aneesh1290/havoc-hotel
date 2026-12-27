@@ -324,6 +324,10 @@ try {
 } catch (e) {}
 
 try {
+  db.exec("ALTER TABLE admins ADD COLUMN allowedTabs TEXT DEFAULT '[]'");
+} catch (e) {}
+
+try {
   db.exec("ALTER TABLE properties ADD COLUMN propertyType TEXT DEFAULT 'hotel'");
 } catch (e) {}
 
