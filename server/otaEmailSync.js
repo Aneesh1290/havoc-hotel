@@ -240,8 +240,8 @@ export async function runOtaEmailSync({ manual = false } = {}) {
           // Insert new OTA booking
           const info = db.prepare(`
             INSERT INTO bookings
-              (name, hotelId, hotelName, checkIn, checkOut, amount, status, rooms, email, phone, adults, children, notes, paymentMethod, source, ota_booking_id, payment_ref)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              (name, hotelId, hotelName, checkIn, checkOut, amount, status, rooms, email, phone, adults, children, notes, paymentMethod, source, ota_booking_id, payment_ref, pricing_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `).run(
             data.guestName,
             data.hotelId,
@@ -259,7 +259,8 @@ export async function runOtaEmailSync({ manual = false } = {}) {
             data.paymentMethod,
             data.source,
             data.otaBookingId || null,
-            data.paymentRef || null
+            data.paymentRef || null,
+            data.pricing ? JSON.stringify(data.pricing) : null
           );
 
           const bookingId = info.lastInsertRowid;

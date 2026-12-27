@@ -2263,14 +2263,68 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.9rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6B7280' }}>
-                  <span>Tariff Subtotal</span>
-                  <span style={{ fontWeight: 600, color: '#111827' }}>₹{Number(b.amount || 0).toLocaleString('en-IN')}</span>
-                </div>
+                {(() => {
+                  let pricing = null;
+                  if (b.pricing_json) {
+                    try {
+                      pricing = typeof b.pricing_json === 'string' ? JSON.parse(b.pricing_json) : b.pricing_json;
+                    } catch {
+                      pricing = null;
+                    }
+                  }
+                  if (!pricing) {
+                    return (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6B7280' }}>
+                        <span>Tariff Subtotal</span>
+                        <span style={{ fontWeight: 600, color: '#111827' }}>₹{Number(b.amount || 0).toLocaleString('en-IN')}</span>
+                      </div>
+                    );
+                  }
+                  return (
+                    <>
+                      {pricing.supplierAmount != null && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6B7280' }}>
+                          <span>Supplier Amount</span>
+                          <span style={{ fontWeight: 600, color: '#111827' }}>₹{Number(pricing.supplierAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
+                      )}
+                      {pricing.totalTax != null && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6B7280' }}>
+                          <span>Total Tax (GST)</span>
+                          <span style={{ fontWeight: 600, color: '#111827' }}>₹{Number(pricing.totalTax).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
+                      )}
+                      {pricing.variableTax != null && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6B7280' }}>
+                          <span>Variable Tax</span>
+                          <span style={{ fontWeight: 600, color: '#111827' }}>₹{Number(pricing.variableTax).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
+                      )}
+                      {pricing.commissionAmount != null && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6B7280' }}>
+                          <span>Commission Amount</span>
+                          <span style={{ fontWeight: 600, color: '#DC2626' }}>₹{Number(pricing.commissionAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
+                      )}
+                      {pricing.paymentStatus && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6B7280' }}>
+                          <span>OTA Payment Status</span>
+                          <span style={{ fontWeight: 600, color: '#111827' }}>{pricing.paymentStatus}</span>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6B7280' }}>
                   <span>Payment Channel</span>
                   <span style={{ fontWeight: 600, color: '#111827' }}>{b.paymentMethod || 'Pay at Desk'}</span>
                 </div>
+                {b.ota_booking_id && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6B7280' }}>
+                    <span>OTA Confirmation #</span>
+                    <span style={{ fontFamily: 'monospace', fontWeight: 600, color: '#92400E' }}>{b.ota_booking_id}</span>
+                  </div>
+                )}
                 {b.txnId && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6B7280' }}>
                     <span>Gateway Transaction ID</span>

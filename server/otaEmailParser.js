@@ -123,6 +123,13 @@ function parseFlexibleDate(raw) {
   return null;
 }
 
+function extractSpecificAmount(text, regexList) {
+  const raw = extractField(text, regexList);
+  if (!raw) return null;
+  const num = parseFloat(raw.replace(/,/g, ''));
+  return isNaN(num) ? null : Number(num.toFixed(2));
+}
+
 function extractAmount(text) {
   // Prefer explicit "Total Amount" (NOT "Supplier Amount", "Tax", or "Commission Amount")
   const raw = extractField(text, [
@@ -244,9 +251,36 @@ export function parseOtaEmail({ subject = '', from = '', text = '', html = '', p
 
   const amount = extractAmount(combinedText);
 
+  const supplierAmount = extractSpecificAmount(combinedText, [
+    /\bsupplier\s*amount\s*[:\-]?\s*(?:inr|rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i
+  ]);
+  const totalTax = extractSpecificAmount(combinedText, [
+    /\btotal\s*tax\s*[:\-]?\s*(?:inr|rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i
+  ]);
+  const variableTax = extractSpecificAmount(combinedText, [
+    /\bvariable\s*tax\s*[:\-]?\s*(?:inr|rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i
+  ]);
+  const commissionAmount = extractSpecificAmount(combinedText, [
+    /\bcommission\s*amount\s*[:\-]?\s*(?:inr|rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i
+  ]);
+  const exactTotalAmount = extractSpecificAmount(combinedText, [
+    /\btotal\s*amount\s*[:\-]?\s*(?:inr|rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i
+  ]);
+
   const paymentStatusRaw = extractField(combinedText, [
     /payment\s*status\s*[:\-]?\s*([^\n,|]{2,40})/i
   ]);
+
+  const pricing = (supplierAmount !== null || totalTax !== null || variableTax !== null || commissionAmount !== null || exactTotalAmount !== null)
+    ? {
+        supplierAmount,
+        totalTax,
+        variableTax,
+        commissionAmount,
+        totalAmount: exactTotalAmount ?? amount,
+        paymentStatus: paymentStatusRaw || (isCancellation ? 'Cancelled' : '')
+      }
+    : null;
 
   const isPayAtHotel = /pay\s*at\s*hotel|collect\s*at\s*hotel|pay\s*at\s*property|postpaid|unpaid/i.test(paymentStatusRaw || combinedText);
   const isPrepaid = !isPayAtHotel && /prepaid|paid\s*online|payment\s*received|collect\s*from\s*ota|virtual\s*card|vcc|already\s*paid|\bpaid\b/i.test(paymentStatusRaw || combinedText);
@@ -282,6 +316,7 @@ export function parseOtaEmail({ subject = '', from = '', text = '', html = '', p
     status,
     paymentMethod,
     paymentRef,
+    pricing,
     notes: noteParts.join(' | ')
   };
 }
