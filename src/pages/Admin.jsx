@@ -155,14 +155,24 @@ export default function Admin() {
   
   const [adminProfile, setAdminProfile] = useState(() => {
     const saved = localStorage.getItem('adminProfileData');
-    if (saved) return JSON.parse(saved);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (parsed?.image && typeof parsed.image === 'string' && parsed.image.includes('pravatar.cc')) {
+          parsed.image = `https://ui-avatars.com/api/?name=${encodeURIComponent(parsed.name || 'Admin')}&background=E5E7EB&color=111827`;
+          localStorage.setItem('adminProfileData', JSON.stringify(parsed));
+        }
+        return parsed;
+      } catch {}
+    }
     const u = localStorage.getItem('adminUserData');
     const parsedUser = u ? JSON.parse(u) : null;
+    const displayName = parsedUser?.name || 'Administrator';
     return {
-      name: parsedUser?.name || 'Administrator',
+      name: displayName,
       role: parsedUser?.role === 'superadmin' ? 'Super Admin' : (parsedUser?.role === 'manager' ? 'Hotel Manager' : 'Staff'),
-      image: 'https://i.pravatar.cc/150?img=11',
-      firstName: parsedUser?.name?.split(' ')[0] || 'Admin'
+      image: `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=E5E7EB&color=111827`,
+      firstName: displayName.split(' ')[0] || 'Admin'
     };
   });
   const [showProfileEdit, setShowProfileEdit] = useState(false);
