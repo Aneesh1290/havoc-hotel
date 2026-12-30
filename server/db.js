@@ -369,6 +369,11 @@ try { db.exec("ALTER TABLE bookings ADD COLUMN pricing_json TEXT"); } catch (e) 
 try { db.exec("ALTER TABLE bookings ADD COLUMN checked_in INTEGER DEFAULT 0"); } catch (e) {}
 try { db.exec("ALTER TABLE bookings ADD COLUMN checked_in_at TEXT"); } catch (e) {}
 
+// One-time cleanup: remove bogus mis-parsed Goibibo email #GH25033285796066 (Guest Name = "DETAILS")
+try {
+  db.prepare("DELETE FROM bookings WHERE ota_booking_id = 'GH25033285796066' AND UPPER(TRIM(name)) = 'DETAILS'").run();
+} catch (e) {}
+
 // Ensure non-cancelled OTA bookings are marked as Paid if not explicitly Pay at Hotel
 try {
   db.prepare(`

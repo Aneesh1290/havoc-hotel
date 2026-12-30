@@ -16,7 +16,7 @@ const OTA_KEYWORDS = [
   { name: 'AxisRooms', patterns: [/axisrooms/i, /axis\s*rooms/i] }
 ];
 
-const IGNORED_GUEST_NAMES = new Set(['none', 'n/a', 'na', 'null', '-', 'guest', 'nil']);
+const IGNORED_GUEST_NAMES = new Set(['none', 'n/a', 'na', 'null', '-', 'guest', 'nil', 'details', 'detail', 'info', 'name']);
 
 export function isLikelyOtaEmail({ subject = '', from = '' } = {}) {
   const hay = `${subject} ${from}`;
