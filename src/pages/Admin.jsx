@@ -2027,8 +2027,43 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   const [selectedPropertyId, setSelectedPropertyId] = useState('all');
   const [bookingSourceTab, setBookingSourceTab] = useState('all'); // 'all' | 'direct' | 'ota' | 'upcoming' | 'checked_in' | 'cancelled'
   const [syncingOtas, setSyncingOtas] = useState(false);
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
+  const [togglingAutoSync, setTogglingAutoSync] = useState(false);
   const [checkingInId, setCheckingInId] = useState(null);
   const [checkedInMap, setCheckedInMap] = useState({});
+
+  useEffect(() => {
+    fetch('/api/ota/logs')
+      .then(r => r.json())
+      .then(data => {
+        if (typeof data.autoSyncEnabled === 'boolean') {
+          setAutoSyncEnabled(data.autoSyncEnabled);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleToggleAutoSync = async () => {
+    const next = !autoSyncEnabled;
+    setTogglingAutoSync(true);
+    try {
+      const res = await fetch('/api/ota/auto-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: next })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAutoSyncEnabled(Boolean(data.autoSyncEnabled));
+      } else {
+        alert(data.error || 'Could not update auto-sync setting.');
+      }
+    } catch {
+      alert('Error updating auto-sync setting.');
+    } finally {
+      setTogglingAutoSync(false);
+    }
+  };
 
   const isOtaBooking = (b) => {
     const src = String(b?.source || '').trim().toUpperCase();
@@ -2606,6 +2641,35 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={handleToggleAutoSync}
+            disabled={togglingAutoSync}
+            title={autoSyncEnabled ? 'Pause automatic email checking' : 'Resume automatic email checking'}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              backgroundColor: autoSyncEnabled ? '#DCFCE7' : '#FEE2E2',
+              color: autoSyncEnabled ? '#15803D' : '#DC2626',
+              padding: '10px 16px',
+              borderRadius: 8,
+              fontWeight: 700,
+              fontSize: '0.88rem',
+              border: autoSyncEnabled ? '1px solid #86EFAC' : '1px solid #FECACA',
+              cursor: togglingAutoSync ? 'not-allowed' : 'pointer',
+              opacity: togglingAutoSync ? 0.7 : 1
+            }}
+          >
+            <span style={{
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              backgroundColor: autoSyncEnabled ? '#16A34A' : '#DC2626',
+              display: 'inline-block'
+            }} />
+            {autoSyncEnabled ? 'Auto-Sync: ON' : 'Auto-Sync: OFF'}
+          </button>
           <button
             type="button"
             onClick={handleSyncOtas}

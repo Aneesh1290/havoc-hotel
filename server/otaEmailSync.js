@@ -41,12 +41,35 @@ export function getOtaImapConfig() {
   return { host, port, user, pass, configured: Boolean(user && pass) };
 }
 
+export function isOtaAutoSyncEnabled() {
+  const val = getSetting('ota_auto_sync_enabled', true);
+  if (val === false || val === 'false' || val === 0 || val === '0') return false;
+  return true;
+}
+
+export function setOtaAutoSyncEnabled(enabled, intervalMs = 60000) {
+  const flag = Boolean(enabled);
+  setSetting('ota_auto_sync_enabled', flag);
+  if (!flag) {
+    if (pollerInterval) {
+      clearInterval(pollerInterval);
+      pollerInterval = null;
+    }
+    console.log('[OTA Sync] Auto-sync PAUSED by admin (stopped checking emails).');
+  } else {
+    console.log('[OTA Sync] Auto-sync RESUMED by admin.');
+    startOtaEmailPoller(intervalMs);
+  }
+  return flag;
+}
+
 export function getOtaSyncStatus() {
   const cfg = getOtaImapConfig();
   const lastUid = Number(getSetting('ota_imap_last_uid', 0)) || 0;
   const logs = db.prepare('SELECT * FROM ota_email_sync_log ORDER BY id DESC LIMIT 50').all();
   return {
     configured: cfg.configured,
+    autoSyncEnabled: isOtaAutoSyncEnabled(),
     host: cfg.host,
     port: cfg.port,
     user: cfg.user ? cfg.user.replace(/(.{2}).+(@.+)/, '$1***$2') : '',
@@ -81,6 +104,19 @@ function logSyncEvent({ messageId, imapUid, otaSource, otaBookingId, bookingId, 
 }
 
 export async function runOtaEmailSync({ manual = false } = {}) {
+  if (!manual && !isOtaAutoSyncEnabled()) {
+    return {
+      success: true,
+      paused: true,
+      scanned: 0,
+      imported: 0,
+      modified: 0,
+      cancelled: 0,
+      skipped: 0,
+      failed: 0,
+      message: 'OTA auto-sync is turned off.'
+    };
+  }
   const cfg = getOtaImapConfig();
   if (!cfg.configured) {
     return {
@@ -391,6 +427,10 @@ export function startOtaEmailPoller(intervalMs = 60000) {
   const cfg = getOtaImapConfig();
   if (!cfg.configured) {
     console.log('[OTA Sync] Background poller idle (set OTA_IMAP_USER & OTA_IMAP_PASS to enable auto-sync).');
+    return;
+  }
+  if (!isOtaAutoSyncEnabled()) {
+    console.log('[OTA Sync] Background poller PAUSED (ota_auto_sync_enabled is false).');
     return;
   }
   console.log(`[OTA Sync] Starting automatic OTA email poller every ${Math.round(intervalMs / 1000)}s for ${cfg.user}`);

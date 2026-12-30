@@ -9,7 +9,7 @@ import db, { dbPath, dataDir as dbDataDir } from './db.js';
 import { sendBookingConfirmationEmail, sendPaymentLinkEmail, getMailTransporter } from './emailService.js';
 import { sendBookingConfirmationWhatsApp, sendPaymentLinkWhatsApp } from './whatsappService.js';
 import { createResetOtp, verifyAndConsumeOtp, sendResetAlertNotifications } from './passwordResetService.js';
-import { runOtaEmailSync, getOtaSyncStatus, startOtaEmailPoller } from './otaEmailSync.js';
+import { runOtaEmailSync, getOtaSyncStatus, startOtaEmailPoller, setOtaAutoSyncEnabled } from './otaEmailSync.js';
 import { initiateSale, verifyCallbackHash, checkTransactionStatus, checkIciciPaymentStatus, refundTransaction, getConfig } from './iciciPgService.js';
 import { 
   logGatewayAdvice, 
@@ -1755,6 +1755,16 @@ app.post('/api/ota/sync', async (req, res) => {
 
 app.get('/api/ota/logs', (req, res) => {
   try {
+    res.json({ success: true, ...getOtaSyncStatus() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/ota/auto-sync', (req, res) => {
+  try {
+    const enabled = Boolean(req.body?.enabled);
+    setOtaAutoSyncEnabled(enabled, 60000);
     res.json({ success: true, ...getOtaSyncStatus() });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
