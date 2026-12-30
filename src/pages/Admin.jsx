@@ -2179,16 +2179,17 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
     }
   };
 
-  const filteredBookings = (bookings || []).filter(b => {
+  const propertyScopedBookings = (bookings || []).filter(b => {
     if (!b) return false;
-    
-    // Property card filter
-    if (selectedPropertyId !== 'all') {
-      const matchId = String(b.hotelId) === String(selectedPropertyId) || String(b.propertyId) === String(selectedPropertyId);
-      const targetProp = properties.find(p => String(p.id) === String(selectedPropertyId));
-      const matchName = targetProp && (b.hotelName || '').toLowerCase().trim() === (targetProp.name || '').toLowerCase().trim();
-      if (!matchId && !matchName) return false;
-    }
+    if (selectedPropertyId === 'all') return true;
+    const matchId = String(b.hotelId) === String(selectedPropertyId) || String(b.propertyId) === String(selectedPropertyId);
+    const targetProp = properties.find(p => String(p.id) === String(selectedPropertyId));
+    const matchName = targetProp && (b.hotelName || '').toLowerCase().trim() === (targetProp.name || '').toLowerCase().trim();
+    return matchId || matchName;
+  });
+
+  const filteredBookings = propertyScopedBookings.filter(b => {
+    if (!b) return false;
 
     // Source & status tab filter
     if (bookingSourceTab === 'direct' && isOtaBooking(b)) return false;
@@ -2873,12 +2874,12 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
       {/* Booking Category & Status Filter Tabs */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
         {[
-          { id: 'all', label: `All Bookings (${bookings.length})` },
-          { id: 'cancelled', label: `Cancelled (${bookings.filter(isCancelledBooking).length})` },
-          { id: 'direct', label: `Direct (${bookings.filter(b => !isOtaBooking(b)).length})` },
-          { id: 'ota', label: `OTA Bookings (${bookings.filter(b => isOtaBooking(b)).length})` },
-          { id: 'checked_in', label: `Checked In (${bookings.filter(isCheckedInBooking).length})` },
-          { id: 'upcoming', label: `Upcoming (${bookings.filter(isUpcomingBooking).length})` }
+          { id: 'all', label: `All Bookings (${propertyScopedBookings.length})` },
+          { id: 'cancelled', label: `Cancelled (${propertyScopedBookings.filter(isCancelledBooking).length})` },
+          { id: 'direct', label: `Direct (${propertyScopedBookings.filter(b => !isOtaBooking(b)).length})` },
+          { id: 'ota', label: `OTA Bookings (${propertyScopedBookings.filter(b => isOtaBooking(b)).length})` },
+          { id: 'checked_in', label: `Checked In (${propertyScopedBookings.filter(isCheckedInBooking).length})` },
+          { id: 'upcoming', label: `Upcoming (${propertyScopedBookings.filter(isUpcomingBooking).length})` }
         ].map(tab => (
           <button
             key={tab.id}
