@@ -1756,7 +1756,7 @@ export default function Booking() {
                   <div style={{ marginBottom: 20 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                       <label style={{ fontSize: '0.82rem', fontWeight: 600, color: '#374151' }}>Password *</label>
-                      <span style={{ fontSize: '0.75rem', color: '#6B7280' }}>Default: "admin" or your password</span>
+                      <span style={{ fontSize: '0.75rem', color: '#6B7280' }}></span>
                     </div>
                     <input 
                       type={authShowPassword ? "text" : "password"} 

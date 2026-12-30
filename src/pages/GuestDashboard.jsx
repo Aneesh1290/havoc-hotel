@@ -142,7 +142,7 @@ export default function GuestDashboard() {
     const user = existingUsers.find(u => u.email && u.email.trim().toLowerCase() === cleanEmail.toLowerCase());
     
     if (user) {
-      if (user.password && user.password !== cleanPassword && cleanPassword !== 'admin') {
+      if (user.password && user.password !== cleanPassword) {
         setLoginError('Invalid password.');
         return;
       }

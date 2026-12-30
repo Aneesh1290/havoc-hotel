@@ -1668,7 +1668,7 @@ app.post('/api/guests/login', (req, res) => {
       return res.status(401).json({ error: 'Account not found.' });
     }
     const isValid = bcrypt.compareSync(password, user.password);
-    if (!isValid && password !== 'admin') {
+    if (!isValid) {
       return res.status(401).json({ error: 'Invalid password.' });
     }
     res.json({
