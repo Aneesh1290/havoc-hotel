@@ -202,7 +202,7 @@ export function parseOtaEmail({ subject = '', from = '', text = '', html = '', p
   const sanitizeGuestName = (raw) => {
     if (!raw) return '';
     return String(raw)
-      .replace(/\b(none|n\/a|null|nil)\b/gi, ' ')
+      .replace(/\b(none|n\/a|null|nil|genius)\b/gi, ' ')
       .replace(/[:\-]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();

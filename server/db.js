@@ -396,4 +396,13 @@ try {
   `).run();
 } catch (e) {}
 
+// Clean up any Booking.com "Genius" badge appended to guest names
+try {
+  db.prepare(`
+    UPDATE bookings
+    SET name = TRIM(REPLACE(REPLACE(name, ' Genius', ''), ' GENIUS', ''))
+    WHERE UPPER(name) LIKE '% GENIUS%'
+  `).run();
+} catch (e) {}
+
 export default db;
