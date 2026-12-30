@@ -121,6 +121,92 @@ export default function Booking() {
     password: ''
   });
 
+  // Forgot Password inside Booking Auth Modal
+  const [forgotStep, setForgotStep] = useState('request'); // 'request' | 'verify'
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [forgotNewPass, setForgotNewPass] = useState('');
+  const [forgotConfirmPass, setForgotConfirmPass] = useState('');
+  const [forgotMsg, setForgotMsg] = useState({ type: '', text: '' });
+
+  const handleBookingForgotRequest = async (e) => {
+    e.preventDefault();
+    setForgotMsg({ type: '', text: '' });
+    setAuthError('');
+    const cleanEmail = forgotEmail.trim();
+    if (!cleanEmail) {
+      setForgotMsg({ type: 'error', text: 'Please enter your registered email address.' });
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const res = await fetch('/api/guests/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setForgotStep('verify');
+        setForgotMsg({ type: 'success', text: data.message || 'A 6-digit OTP has been sent to your registered email and WhatsApp number.' });
+      } else {
+        setForgotMsg({ type: 'error', text: data.error || 'Could not send OTP.' });
+      }
+    } catch {
+      setForgotMsg({ type: 'error', text: 'Unable to reach server. Please try again.' });
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleBookingResetPassword = async (e) => {
+    e.preventDefault();
+    setForgotMsg({ type: '', text: '' });
+    if (forgotOtp.trim().length !== 6) {
+      setForgotMsg({ type: 'error', text: 'Please enter the 6-digit OTP.' });
+      return;
+    }
+    if (forgotNewPass !== forgotConfirmPass) {
+      setForgotMsg({ type: 'error', text: 'Passwords do not match.' });
+      return;
+    }
+    if (forgotNewPass.length < 6) {
+      setForgotMsg({ type: 'error', text: 'Password must be at least 6 characters.' });
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      const res = await fetch('/api/guests/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: forgotEmail.trim(),
+          otp: forgotOtp.trim(),
+          newPassword: forgotNewPass
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setForgotMsg({ type: 'success', text: 'Password reset successfully! Returning to sign in...' });
+        setForgotOtp('');
+        setForgotNewPass('');
+        setForgotConfirmPass('');
+        setTimeout(() => {
+          setLoginForm(prev => ({ ...prev, email: forgotEmail.trim(), password: '' }));
+          setAuthMode('login');
+          setForgotStep('request');
+          setForgotMsg({ type: '', text: '' });
+        }, 1800);
+      } else {
+        setForgotMsg({ type: 'error', text: data.error || 'Failed to reset password.' });
+      }
+    } catch {
+      setForgotMsg({ type: 'error', text: 'Unable to reach server. Please try again.' });
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   // Checkout View State: 'select_rooms' | 'checkout'
   const [checkoutStep, setCheckoutStep] = useState('select_rooms');
   const [paymentMethod, setPaymentMethod] = useState(() => (enableOnline ? 'online' : 'pay_at_desk'));
@@ -1738,6 +1824,103 @@ export default function Booking() {
                     </button>
                   </div>
                 </form>
+              ) : authMode === 'forgot' ? (
+                /* Forgot Password 2-Step OTP Flow */
+                <div>
+                  {forgotMsg.text && (
+                    <div style={{
+                      backgroundColor: forgotMsg.type === 'success' ? '#ECFDF5' : '#FEE2E2',
+                      color: forgotMsg.type === 'success' ? '#065F46' : '#B91C1C',
+                      padding: '10px 14px',
+                      borderRadius: 8,
+                      fontSize: '0.84rem',
+                      marginBottom: 16
+                    }}>
+                      {forgotMsg.text}
+                    </div>
+                  )}
+
+                  {forgotStep === 'request' ? (
+                    <form onSubmit={handleBookingForgotRequest}>
+                      <p style={{ margin: '0 0 16px', fontSize: '0.86rem', color: '#4B5563', lineHeight: 1.5 }}>
+                        Enter your registered email address. We will send a 6-digit OTP to your WhatsApp number and email.
+                      </p>
+                      <div style={{ marginBottom: 18 }}>
+                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.82rem', fontWeight: 600, color: '#374151' }}>Registered Email Address *</label>
+                        <input
+                          type="email"
+                          required
+                          value={forgotEmail}
+                          onChange={e => setForgotEmail(e.target.value)}
+                          placeholder="your.email@example.com"
+                          style={{ width: '100%', padding: '12px 14px', borderRadius: 10, border: '1px solid #D1D5DB', fontSize: '0.95rem', outline: 'none', boxSizing: 'border-box' }}
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={authLoading}
+                        style={{ width: '100%', padding: '14px', borderRadius: 10, backgroundColor: 'var(--primary)', color: 'white', border: 'none', fontWeight: 600, fontSize: '1rem', cursor: authLoading ? 'not-allowed' : 'pointer' }}
+                      >
+                        {authLoading ? 'Sending OTP...' : 'Send OTP →'}
+                      </button>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleBookingResetPassword}>
+                      <div style={{ marginBottom: 14 }}>
+                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.82rem', fontWeight: 600, color: '#374151' }}>6-Digit OTP *</label>
+                        <input
+                          type="text"
+                          maxLength={6}
+                          required
+                          value={forgotOtp}
+                          onChange={e => setForgotOtp(e.target.value.replace(/\D/g, ''))}
+                          placeholder="Enter 6-digit code"
+                          style={{ width: '100%', padding: '12px 14px', borderRadius: 10, border: '1px solid #D1D5DB', fontSize: '1.1rem', letterSpacing: 4, textAlign: 'center', fontWeight: 700, outline: 'none', boxSizing: 'border-box' }}
+                        />
+                      </div>
+                      <div style={{ marginBottom: 14 }}>
+                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.82rem', fontWeight: 600, color: '#374151' }}>New Password *</label>
+                        <input
+                          type="password"
+                          required
+                          value={forgotNewPass}
+                          onChange={e => setForgotNewPass(e.target.value)}
+                          placeholder="At least 6 characters"
+                          style={{ width: '100%', padding: '12px 14px', borderRadius: 10, border: '1px solid #D1D5DB', fontSize: '0.95rem', outline: 'none', boxSizing: 'border-box' }}
+                        />
+                      </div>
+                      <div style={{ marginBottom: 18 }}>
+                        <label style={{ display: 'block', marginBottom: 6, fontSize: '0.82rem', fontWeight: 600, color: '#374151' }}>Confirm New Password *</label>
+                        <input
+                          type="password"
+                          required
+                          value={forgotConfirmPass}
+                          onChange={e => setForgotConfirmPass(e.target.value)}
+                          placeholder="Re-enter new password"
+                          style={{ width: '100%', padding: '12px 14px', borderRadius: 10, border: '1px solid #D1D5DB', fontSize: '0.95rem', outline: 'none', boxSizing: 'border-box' }}
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={authLoading}
+                        style={{ width: '100%', padding: '14px', borderRadius: 10, backgroundColor: 'var(--primary)', color: 'white', border: 'none', fontWeight: 600, fontSize: '1rem', cursor: authLoading ? 'not-allowed' : 'pointer' }}
+                      >
+                        {authLoading ? 'Resetting...' : 'Reset Password'}
+                      </button>
+                      <div style={{ textAlign: 'center', marginTop: 12 }}>
+                        <button type="button" onClick={() => { setForgotStep('request'); setForgotMsg({ type: '', text: '' }); }} style={{ background: 'none', border: 'none', color: '#2563EB', fontSize: '0.84rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}>
+                          Resend OTP
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  <div style={{ textAlign: 'center', marginTop: 16, fontSize: '0.85rem', color: '#6B7280' }}>
+                    <button type="button" onClick={() => { setAuthMode('login'); setForgotStep('request'); setForgotMsg({ type: '', text: '' }); }} style={{ background: 'none', border: 'none', color: '#2563EB', fontWeight: 600, cursor: 'pointer', padding: 0 }}>
+                      ← Back to Log In
+                    </button>
+                  </div>
+                </div>
               ) : (
                 /* Login Form */
                 <form onSubmit={handleLoginFromBooking}>
@@ -1754,9 +1937,21 @@ export default function Booking() {
                   </div>
 
                   <div style={{ marginBottom: 20 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                       <label style={{ fontSize: '0.82rem', fontWeight: 600, color: '#374151' }}>Password *</label>
-                      <span style={{ fontSize: '0.75rem', color: '#6B7280' }}></span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode('forgot');
+                          setForgotEmail(loginForm.email || '');
+                          setForgotStep('request');
+                          setForgotMsg({ type: '', text: '' });
+                          setAuthError('');
+                        }}
+                        style={{ background: 'none', border: 'none', color: '#2563EB', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                      >
+                        Forgot Password?
+                      </button>
                     </div>
                     <input 
                       type={authShowPassword ? "text" : "password"} 
