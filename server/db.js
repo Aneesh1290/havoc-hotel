@@ -405,4 +405,17 @@ try {
   `).run();
 } catch (e) {}
 
+// Rename AxisRooms Direct Booking Engine channel label to "AxisRooms"
+try {
+  db.prepare(`
+    UPDATE bookings
+    SET source = 'AxisRooms',
+        status = REPLACE(status, 'Direct Booking', 'AxisRooms'),
+        paymentMethod = REPLACE(paymentMethod, 'Direct Booking', 'AxisRooms'),
+        payment_ref = REPLACE(payment_ref, 'Direct Booking', 'AxisRooms')
+    WHERE ota_booking_id IS NOT NULL
+      AND LOWER(TRIM(source)) IN ('direct booking', 'booking engine')
+  `).run();
+} catch (e) {}
+
 export default db;

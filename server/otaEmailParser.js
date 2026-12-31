@@ -89,6 +89,9 @@ function detectOtaSource(text, subject = '', from = '') {
       }
     }
   }
+  if (channelMatch && /^(direct(\s*booking)?|booking\s*engine|axis\s*rooms?\s*be|be|website)$/i.test(channelMatch.trim())) {
+    return 'AxisRooms';
+  }
   return channelMatch ? channelMatch.slice(0, 30) : 'AxisRooms';
 }
 
