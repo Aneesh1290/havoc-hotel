@@ -3205,6 +3205,54 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
                   </div>
                 </td>
                 <td className="actions-cell" style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  {!isCancelledBooking(b) && !isCheckedInBooking(b) && !isNoShowBooking(b) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleCheckIn(b)}
+                        disabled={checkingInId === b.id}
+                        title="Mark guest as checked in"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          marginRight: 6,
+                          padding: '6px 10px',
+                          borderRadius: 6,
+                          border: '1px solid #86EFAC',
+                          backgroundColor: '#DCFCE7',
+                          color: '#15803D',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          cursor: checkingInId === b.id ? 'not-allowed' : 'pointer'
+                        }}
+                      >
+                        <Check size={13} /> {checkingInId === b.id ? '...' : 'Check In'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleNoShow(b)}
+                        disabled={markingNoShowId === b.id}
+                        title="Mark guest as No Show"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          marginRight: 6,
+                          padding: '6px 10px',
+                          borderRadius: 6,
+                          border: '1px solid #FECACA',
+                          backgroundColor: '#FEF2F2',
+                          color: '#DC2626',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          cursor: markingNoShowId === b.id ? 'not-allowed' : 'pointer'
+                        }}
+                      >
+                        <AlertTriangle size={13} /> {markingNoShowId === b.id ? '...' : 'No Show'}
+                      </button>
+                    </>
+                  )}
                   <button
                     onClick={() => setViewingBooking(b)}
                     title="View complete booking order details"
