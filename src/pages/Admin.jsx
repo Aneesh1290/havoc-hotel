@@ -2026,6 +2026,8 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState('all');
   const [bookingSourceTab, setBookingSourceTab] = useState('all'); // 'all' | 'direct' | 'ota' | 'upcoming' | 'checked_in' | 'cancelled'
+  const [channelFilter, setChannelFilter] = useState('all');
+  const [channelSort, setChannelSort] = useState('none'); // 'none' | 'asc' | 'desc'
   const [syncingOtas, setSyncingOtas] = useState(false);
   const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
   const [togglingAutoSync, setTogglingAutoSync] = useState(false);
@@ -2219,8 +2221,16 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
     return matchId || matchName;
   });
 
+  const getChannelLabel = (b) => (isOtaBooking(b) ? String(b.source || 'OTA') : 'Direct Booking');
+  const availableChannels = Array.from(new Set(propertyScopedBookings.map(getChannelLabel))).sort((a, b) => a.localeCompare(b));
+
   const filteredBookings = propertyScopedBookings.filter(b => {
     if (!b) return false;
+
+    // Channel provider dropdown filter
+    if (channelFilter !== 'all' && getChannelLabel(b).toLowerCase() !== channelFilter.toLowerCase()) {
+      return false;
+    }
 
     // Source & status tab filter
     if (bookingSourceTab === 'current' && !isCurrentBooking(b)) return false;
@@ -2244,6 +2254,10 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
            statusStr.includes(q) ||
            sourceStr.includes(q) ||
            otaRefStr.includes(q);
+  }).sort((a, b) => {
+    if (channelSort === 'asc') return getChannelLabel(a).localeCompare(getChannelLabel(b));
+    if (channelSort === 'desc') return getChannelLabel(b).localeCompare(getChannelLabel(a));
+    return 0;
   });
 
   // If viewing a single booking order detail page (Shopify / Havoc CRM style)
@@ -2934,6 +2948,31 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
             {tab.label}
           </button>
         ))}
+
+        <select
+          value={channelFilter}
+          onChange={e => setChannelFilter(e.target.value)}
+          aria-label="Filter by channel provider"
+          style={{
+            marginLeft: 'auto',
+            padding: '8px 14px',
+            borderRadius: 20,
+            fontSize: '0.84rem',
+            fontWeight: 600,
+            border: channelFilter !== 'all' ? '1.5px solid #1E40AF' : '1px solid #D1D5DB',
+            backgroundColor: channelFilter !== 'all' ? '#EFF6FF' : 'white',
+            color: channelFilter !== 'all' ? '#1E40AF' : '#374151',
+            cursor: 'pointer',
+            outline: 'none'
+          }}
+        >
+          <option value="all">All Channels ({propertyScopedBookings.length})</option>
+          {availableChannels.map(ch => (
+            <option key={ch} value={ch}>
+              {ch} ({propertyScopedBookings.filter(b => getChannelLabel(b) === ch).length})
+            </option>
+          ))}
+        </select>
       </div>
 
       <div style={{ backgroundColor: 'white', borderRadius: 16, border: '1px solid #E5E7EB', overflow: 'hidden' }}>
@@ -2942,7 +2981,13 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
           <thead style={{ backgroundColor: '#F9FAFB' }}>
             <tr>
               <th style={{ ...thStyle, whiteSpace: 'nowrap' }}>Booking ID</th>
-              <th style={{ ...thStyle, whiteSpace: 'nowrap' }}>Channel Name</th>
+              <th
+                style={{ ...thStyle, whiteSpace: 'nowrap', cursor: 'pointer', userSelect: 'none' }}
+                title="Click to sort by channel provider"
+                onClick={() => setChannelSort(prev => (prev === 'none' ? 'asc' : prev === 'asc' ? 'desc' : 'none'))}
+              >
+                Channel Name {channelSort === 'asc' ? '▲' : channelSort === 'desc' ? '▼' : '↕'}
+              </th>
               <th style={thStyle}>Guest Name</th>
               <th style={thStyle}>Hotel</th>
               <th style={thStyle}>Check In - Check Out</th>
