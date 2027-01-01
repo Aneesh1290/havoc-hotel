@@ -2035,6 +2035,8 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   const [checkedInMap, setCheckedInMap] = useState({});
   const [reconcilingId, setReconcilingId] = useState(null);
   const [reconciledMap, setReconciledMap] = useState({});
+  const [markingNoShowId, setMarkingNoShowId] = useState(null);
+  const [noShowMap, setNoShowMap] = useState({});
 
   useEffect(() => {
     fetch('/api/ota/logs')
@@ -2086,6 +2088,27 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   };
   const isUpcomingBooking = (b) => !isCancelledBooking(b) && !isCheckedInBooking(b);
   const isReconciledBooking = (b) => Number(b?.reconciled) === 1 || b?.reconciled === true || Boolean(reconciledMap[b?.id]);
+  const isNoShowBooking = (b) => Number(b?.no_show) === 1 || b?.no_show === true || Boolean(noShowMap[b?.id]);
+
+  const handleNoShow = async (booking) => {
+    if (!window.confirm(`Mark ${formatOrderNumber(booking)} (${booking.name || 'Guest'}) as No Show?`)) return;
+    setMarkingNoShowId(booking.id);
+    try {
+      const res = await fetch(`/api/bookings/${encodeURIComponent(booking.id)}/no-show`, {
+        method: 'POST'
+      });
+      const data = await res.json();
+      if (data.success) {
+        setNoShowMap(prev => ({ ...prev, [booking.id]: data.no_show_at || true }));
+      } else {
+        alert(data.error || 'Failed to mark as No Show.');
+      }
+    } catch {
+      alert('Error marking booking as No Show.');
+    } finally {
+      setMarkingNoShowId(null);
+    }
+  };
 
   const handleReconcile = async (booking) => {
     if (!window.confirm(`Mark booking ${formatOrderNumber(booking)} (${booking.name || 'Guest'}) as Reconciled?`)) return;
@@ -2240,6 +2263,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
     if (bookingSourceTab === 'checked_in' && !isCheckedInBooking(b)) return false;
     if (bookingSourceTab === 'cancelled' && !isCancelledBooking(b)) return false;
     if (bookingSourceTab === 'reconciled' && !isReconciledBooking(b)) return false;
+    if (bookingSourceTab === 'no_show' && !isNoShowBooking(b)) return false;
 
     const q = (searchQuery || '').toLowerCase();
     const nameStr = (b.name || '').toLowerCase();
@@ -2320,6 +2344,21 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
               }}>
                 {b.status === 'Checked In' ? 'CHECKED IN' : b.status === 'Completed' ? 'COMPLETED' : 'CONFIRMED'}
               </span>
+              {isCheckedInBooking(b) && (
+                <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 700, backgroundColor: '#DCFCE7', color: '#15803D', border: '1px solid #86EFAC' }}>
+                  ✓ CHECKED IN
+                </span>
+              )}
+              {isNoShowBooking(b) && (
+                <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 700, backgroundColor: '#FEE2E2', color: '#B91C1C', border: '1px solid #FCA5A5' }}>
+                  NO SHOW
+                </span>
+              )}
+              {isReconciledBooking(b) && (
+                <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 700, backgroundColor: '#EDE9FE', color: '#6D28D9', border: '1px solid #C4B5FD' }}>
+                  ✓ RECONCILED
+                </span>
+              )}
             </div>
             <div style={{ fontSize: '0.85rem', color: '#6B7280', marginTop: 6 }}>
               Placed on {b.createdAt ? b.createdAt : 'Recent Reservation'}
@@ -2327,6 +2366,72 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {!isCancelledBooking(b) && !isCheckedInBooking(b) && !isNoShowBooking(b) && (
+              <button
+                type="button"
+                onClick={() => handleCheckIn(b)}
+                disabled={checkingInId === b.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  backgroundColor: '#15803D',
+                  color: 'white',
+                  padding: '10px 16px',
+                  borderRadius: 10,
+                  fontWeight: 600,
+                  fontSize: '0.9rem',
+                  border: 'none',
+                  cursor: checkingInId === b.id ? 'not-allowed' : 'pointer'
+                }}
+              >
+                <Check size={16} /> {checkingInId === b.id ? 'Saving...' : 'Check In'}
+              </button>
+            )}
+            {!isCancelledBooking(b) && !isCheckedInBooking(b) && !isNoShowBooking(b) && (
+              <button
+                type="button"
+                onClick={() => handleNoShow(b)}
+                disabled={markingNoShowId === b.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  backgroundColor: '#FEF2F2',
+                  color: '#DC2626',
+                  padding: '10px 16px',
+                  borderRadius: 10,
+                  fontWeight: 600,
+                  fontSize: '0.9rem',
+                  border: '1px solid #FECACA',
+                  cursor: markingNoShowId === b.id ? 'not-allowed' : 'pointer'
+                }}
+              >
+                <AlertTriangle size={16} /> {markingNoShowId === b.id ? 'Saving...' : 'No Show'}
+              </button>
+            )}
+            {isSuperAdmin && !isReconciledBooking(b) && (
+              <button
+                type="button"
+                onClick={() => handleReconcile(b)}
+                disabled={reconcilingId === b.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  backgroundColor: '#EDE9FE',
+                  color: '#6D28D9',
+                  padding: '10px 16px',
+                  borderRadius: 10,
+                  fontWeight: 600,
+                  fontSize: '0.9rem',
+                  border: '1px solid #C4B5FD',
+                  cursor: reconcilingId === b.id ? 'not-allowed' : 'pointer'
+                }}
+              >
+                <CheckCircle size={16} /> {reconcilingId === b.id ? 'Saving...' : 'Reconciled'}
+              </button>
+            )}
             {(!b.paymentMethod || b.paymentMethod.toLowerCase().includes('desk') || (b.status && b.status.includes('Pay at Desk'))) && (
               <button
                 onClick={() => handleGenerateBookingLink(b)}
@@ -2928,6 +3033,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
           { id: 'direct', label: `Direct (${propertyScopedBookings.filter(b => !isOtaBooking(b)).length})` },
           { id: 'ota', label: `OTA Bookings (${propertyScopedBookings.filter(b => isOtaBooking(b)).length})` },
           { id: 'checked_in', label: `Checked In (${propertyScopedBookings.filter(isCheckedInBooking).length})` },
+          { id: 'no_show', label: `No Show (${propertyScopedBookings.filter(isNoShowBooking).length})` },
           { id: 'reconciled', label: `Reconciled (${propertyScopedBookings.filter(isReconciledBooking).length})` }
         ].map(tab => (
           <button
@@ -3091,57 +3197,14 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
                         ✓ Reconciled
                       </span>
                     )}
+                    {isNoShowBooking(b) && (
+                      <span style={{ padding: '3px 9px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, backgroundColor: '#FEE2E2', color: '#B91C1C', border: '1px solid #FCA5A5' }}>
+                        No Show
+                      </span>
+                    )}
                   </div>
                 </td>
                 <td className="actions-cell" style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  {!isCancelledBooking(b) && !isCheckedInBooking(b) && (
-                    <button
-                      type="button"
-                      onClick={() => handleCheckIn(b)}
-                      disabled={checkingInId === b.id}
-                      title="Mark guest as checked in"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        marginRight: 6,
-                        padding: '6px 10px',
-                        borderRadius: 6,
-                        border: '1px solid #86EFAC',
-                        backgroundColor: '#DCFCE7',
-                        color: '#15803D',
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
-                        cursor: checkingInId === b.id ? 'not-allowed' : 'pointer'
-                      }}
-                    >
-                      <Check size={13} /> {checkingInId === b.id ? '...' : 'Check In'}
-                    </button>
-                  )}
-                  {isSuperAdmin && !isReconciledBooking(b) && (
-                    <button
-                      type="button"
-                      onClick={() => handleReconcile(b)}
-                      disabled={reconcilingId === b.id}
-                      title="Mark booking as reconciled (Admin only)"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        marginRight: 6,
-                        padding: '6px 10px',
-                        borderRadius: 6,
-                        border: '1px solid #C4B5FD',
-                        backgroundColor: '#EDE9FE',
-                        color: '#6D28D9',
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
-                        cursor: reconcilingId === b.id ? 'not-allowed' : 'pointer'
-                      }}
-                    >
-                      <CheckCircle size={13} /> {reconcilingId === b.id ? '...' : 'Reconciled'}
-                    </button>
-                  )}
                   <button
                     onClick={() => setViewingBooking(b)}
                     title="View complete booking order details"

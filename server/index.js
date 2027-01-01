@@ -1428,6 +1428,27 @@ function isProtectedBooking(booking) {
   return false;
 }
 
+// Dedicated No-Show endpoint (marks guest no-show WITHOUT altering original paid/payment status)
+app.post('/api/bookings/:id/no-show', (req, res) => {
+  try {
+    const current = db.prepare('SELECT id, status, checked_in, no_show FROM bookings WHERE id = ?').get(req.params.id);
+    if (!current) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    if (String(current.status || '').toLowerCase().includes('cancel')) {
+      return res.status(400).json({ error: 'Cannot mark a cancelled booking as No Show.' });
+    }
+    if (Number(current.checked_in) === 1) {
+      return res.status(400).json({ error: 'Cannot mark an already checked-in booking as No Show.' });
+    }
+    const noShowAt = new Date().toISOString();
+    db.prepare('UPDATE bookings SET no_show = 1, no_show_at = ? WHERE id = ?').run(noShowAt, current.id);
+    res.json({ success: true, no_show: 1, no_show_at: noShowAt });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // Dedicated Reconcile endpoint (marks booking reconciled WITHOUT altering original paid/payment status)
 app.post('/api/bookings/:id/reconcile', (req, res) => {
   try {
