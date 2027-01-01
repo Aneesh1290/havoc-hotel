@@ -2072,6 +2072,14 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
 
   const isCancelledBooking = (b) => String(b?.status || '').toLowerCase().includes('cancel');
   const isCheckedInBooking = (b) => Number(b?.checked_in) === 1 || b?.checked_in === true || Boolean(checkedInMap[b?.id]) || String(b?.status || '').toLowerCase().includes('checked in');
+  const isCurrentBooking = (b) => {
+    if (isCancelledBooking(b) || !b?.checkIn) return false;
+    try {
+      return isSameDay(parseISO(b.checkIn), new Date());
+    } catch {
+      return false;
+    }
+  };
   const isUpcomingBooking = (b) => !isCancelledBooking(b) && !isCheckedInBooking(b);
 
   const handleCheckIn = async (booking) => {
@@ -2192,6 +2200,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
     if (!b) return false;
 
     // Source & status tab filter
+    if (bookingSourceTab === 'current' && !isCurrentBooking(b)) return false;
     if (bookingSourceTab === 'direct' && isOtaBooking(b)) return false;
     if (bookingSourceTab === 'ota' && !isOtaBooking(b)) return false;
     if (bookingSourceTab === 'upcoming' && !isUpcomingBooking(b)) return false;
@@ -2874,12 +2883,13 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
       {/* Booking Category & Status Filter Tabs */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
         {[
+          { id: 'current', label: `Current Bookings (${propertyScopedBookings.filter(isCurrentBooking).length})` },
+          { id: 'upcoming', label: `Upcoming (${propertyScopedBookings.filter(isUpcomingBooking).length})` },
           { id: 'all', label: `All Bookings (${propertyScopedBookings.length})` },
           { id: 'cancelled', label: `Cancelled (${propertyScopedBookings.filter(isCancelledBooking).length})` },
           { id: 'direct', label: `Direct (${propertyScopedBookings.filter(b => !isOtaBooking(b)).length})` },
           { id: 'ota', label: `OTA Bookings (${propertyScopedBookings.filter(b => isOtaBooking(b)).length})` },
-          { id: 'checked_in', label: `Checked In (${propertyScopedBookings.filter(isCheckedInBooking).length})` },
-          { id: 'upcoming', label: `Upcoming (${propertyScopedBookings.filter(isUpcomingBooking).length})` }
+          { id: 'checked_in', label: `Checked In (${propertyScopedBookings.filter(isCheckedInBooking).length})` }
         ].map(tab => (
           <button
             key={tab.id}
