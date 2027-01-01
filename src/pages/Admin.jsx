@@ -502,7 +502,7 @@ export default function Admin() {
           {activeTab === 'users' && <UsersManagementView properties={properties} />}
           {activeTab === 'guests' && <GuestsView />}
           {activeTab === 'properties' && <PropertiesView properties={accessibleProperties} bookings={accessibleBookings} addProperty={addProperty} removeProperty={removeProperty} updateProperty={updateProperty} rooms={accessibleRooms} isSuperAdmin={isSuperAdmin} />}
-          {activeTab === 'bookings' && <BookingsView bookings={accessibleBookings} properties={accessibleProperties} rooms={accessibleRooms} removeBooking={removeBooking} searchQuery={searchQuery} />}
+          {activeTab === 'bookings' && <BookingsView bookings={accessibleBookings} properties={accessibleProperties} rooms={accessibleRooms} removeBooking={removeBooking} searchQuery={searchQuery} isSuperAdmin={isSuperAdmin} />}
           {activeTab === 'rooms' && <RoomsView properties={accessibleProperties} rooms={accessibleRooms} addRoomType={addRoomType} removeRoomType={removeRoomType} updateRoomType={updateRoomType} />}
           {activeTab === 'payments' && <PaymentsView bookings={accessibleBookings} properties={accessibleProperties} />}
           {activeTab === 'reports' && <ReportsView bookings={accessibleBookings} properties={accessibleProperties} rooms={accessibleRooms} inventoryAlerts={inventoryAlerts} />}
@@ -2019,7 +2019,7 @@ function PropertiesView({ properties, bookings = [], addProperty, removeProperty
   );
 }
 
-function BookingsView({ bookings = [], properties = [], rooms = [], removeBooking, searchQuery = '' }) {
+function BookingsView({ bookings = [], properties = [], rooms = [], removeBooking, searchQuery = '', isSuperAdmin = false }) {
   const [copiedBookingId, setCopiedBookingId] = useState(null);
   const [generatingForId, setGeneratingForId] = useState(null);
   const [viewingBooking, setViewingBooking] = useState(null);
@@ -2031,6 +2031,8 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   const [togglingAutoSync, setTogglingAutoSync] = useState(false);
   const [checkingInId, setCheckingInId] = useState(null);
   const [checkedInMap, setCheckedInMap] = useState({});
+  const [reconcilingId, setReconcilingId] = useState(null);
+  const [reconciledMap, setReconciledMap] = useState({});
 
   useEffect(() => {
     fetch('/api/ota/logs')
@@ -2081,6 +2083,27 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
     }
   };
   const isUpcomingBooking = (b) => !isCancelledBooking(b) && !isCheckedInBooking(b);
+  const isReconciledBooking = (b) => Number(b?.reconciled) === 1 || b?.reconciled === true || Boolean(reconciledMap[b?.id]);
+
+  const handleReconcile = async (booking) => {
+    if (!window.confirm(`Mark booking ${formatOrderNumber(booking)} (${booking.name || 'Guest'}) as Reconciled?`)) return;
+    setReconcilingId(booking.id);
+    try {
+      const res = await fetch(`/api/bookings/${encodeURIComponent(booking.id)}/reconcile`, {
+        method: 'POST'
+      });
+      const data = await res.json();
+      if (data.success) {
+        setReconciledMap(prev => ({ ...prev, [booking.id]: data.reconciled_at || true }));
+      } else {
+        alert(data.error || 'Failed to mark as reconciled.');
+      }
+    } catch {
+      alert('Error marking booking as reconciled.');
+    } finally {
+      setReconcilingId(null);
+    }
+  };
 
   const handleCheckIn = async (booking) => {
     if (!window.confirm(`Mark ${booking.name || 'this guest'} as Checked In?`)) return;
@@ -2206,6 +2229,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
     if (bookingSourceTab === 'upcoming' && !isUpcomingBooking(b)) return false;
     if (bookingSourceTab === 'checked_in' && !isCheckedInBooking(b)) return false;
     if (bookingSourceTab === 'cancelled' && !isCancelledBooking(b)) return false;
+    if (bookingSourceTab === 'reconciled' && !isReconciledBooking(b)) return false;
 
     const q = (searchQuery || '').toLowerCase();
     const nameStr = (b.name || '').toLowerCase();
@@ -2889,7 +2913,8 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
           { id: 'cancelled', label: `Cancelled (${propertyScopedBookings.filter(isCancelledBooking).length})` },
           { id: 'direct', label: `Direct (${propertyScopedBookings.filter(b => !isOtaBooking(b)).length})` },
           { id: 'ota', label: `OTA Bookings (${propertyScopedBookings.filter(b => isOtaBooking(b)).length})` },
-          { id: 'checked_in', label: `Checked In (${propertyScopedBookings.filter(isCheckedInBooking).length})` }
+          { id: 'checked_in', label: `Checked In (${propertyScopedBookings.filter(isCheckedInBooking).length})` },
+          { id: 'reconciled', label: `Reconciled (${propertyScopedBookings.filter(isReconciledBooking).length})` }
         ].map(tab => (
           <button
             key={tab.id}
@@ -3016,6 +3041,11 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
                         ✓ Checked In
                       </span>
                     )}
+                    {isReconciledBooking(b) && (
+                      <span style={{ padding: '3px 9px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, backgroundColor: '#EDE9FE', color: '#6D28D9', border: '1px solid #C4B5FD' }}>
+                        ✓ Reconciled
+                      </span>
+                    )}
                   </div>
                 </td>
                 <td className="actions-cell" style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
@@ -3041,6 +3071,30 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
                       }}
                     >
                       <Check size={13} /> {checkingInId === b.id ? '...' : 'Check In'}
+                    </button>
+                  )}
+                  {isSuperAdmin && !isReconciledBooking(b) && (
+                    <button
+                      type="button"
+                      onClick={() => handleReconcile(b)}
+                      disabled={reconcilingId === b.id}
+                      title="Mark booking as reconciled (Admin only)"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        marginRight: 6,
+                        padding: '6px 10px',
+                        borderRadius: 6,
+                        border: '1px solid #C4B5FD',
+                        backgroundColor: '#EDE9FE',
+                        color: '#6D28D9',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        cursor: reconcilingId === b.id ? 'not-allowed' : 'pointer'
+                      }}
+                    >
+                      <CheckCircle size={13} /> {reconcilingId === b.id ? '...' : 'Reconciled'}
                     </button>
                   )}
                   <button

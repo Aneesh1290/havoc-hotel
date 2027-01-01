@@ -368,6 +368,8 @@ try { db.exec("ALTER TABLE bookings ADD COLUMN payment_ref TEXT"); } catch (e) {
 try { db.exec("ALTER TABLE bookings ADD COLUMN pricing_json TEXT"); } catch (e) {}
 try { db.exec("ALTER TABLE bookings ADD COLUMN checked_in INTEGER DEFAULT 0"); } catch (e) {}
 try { db.exec("ALTER TABLE bookings ADD COLUMN checked_in_at TEXT"); } catch (e) {}
+try { db.exec("ALTER TABLE bookings ADD COLUMN reconciled INTEGER DEFAULT 0"); } catch (e) {}
+try { db.exec("ALTER TABLE bookings ADD COLUMN reconciled_at TEXT"); } catch (e) {}
 
 // One-time cleanup: remove bogus mis-parsed Goibibo email #GH25033285796066 (Guest Name = "DETAILS")
 try {

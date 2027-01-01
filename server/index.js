@@ -1428,6 +1428,21 @@ function isProtectedBooking(booking) {
   return false;
 }
 
+// Dedicated Reconcile endpoint (marks booking reconciled WITHOUT altering original paid/payment status)
+app.post('/api/bookings/:id/reconcile', (req, res) => {
+  try {
+    const current = db.prepare('SELECT id, reconciled FROM bookings WHERE id = ?').get(req.params.id);
+    if (!current) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    const reconciledAt = new Date().toISOString();
+    db.prepare('UPDATE bookings SET reconciled = 1, reconciled_at = ? WHERE id = ?').run(reconciledAt, current.id);
+    res.json({ success: true, reconciled: 1, reconciled_at: reconciledAt });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // Dedicated Check-In endpoint (marks guest checked in WITHOUT altering original paid/payment status)
 app.post('/api/bookings/:id/check-in', (req, res) => {
   try {
