@@ -2135,6 +2135,291 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
     }
   };
 
+  const handlePrintVoucher = (booking) => {
+    const orderCode = formatOrderNumber(booking);
+    const channelLabel = isOtaBooking(booking) ? (booking.source || 'OTA') : 'Direct Booking';
+    const isPaidFlag = (booking.status || '').toLowerCase().includes('paid') || (booking.status || '').toLowerCase().includes('confirmed');
+    const selectedProp = properties.find(p => String(p.id) === String(booking.hotelId) || (p.name || '').toLowerCase() === (booking.hotelName || '').toLowerCase());
+    const propLocation = selectedProp?.location || 'Bengaluru, Karnataka';
+    const selectedRoom = rooms.find(r => r.id === booking.roomId);
+    const roomName = selectedRoom ? selectedRoom.name : 'Standard / Deluxe Room';
+
+    const ciStr = safeFormatDate(booking.checkIn, 'dd MMM yyyy');
+    const coStr = safeFormatDate(booking.checkOut, 'dd MMM yyyy');
+    let nightsCount = 1;
+    try {
+      if (booking.checkIn && booking.checkOut) {
+        const diff = Math.round((parseISO(booking.checkOut) - parseISO(booking.checkIn)) / 86400000);
+        nightsCount = Math.max(1, diff);
+      }
+    } catch {}
+
+    let pricing = null;
+    if (booking.pricing_json) {
+      try {
+        pricing = typeof booking.pricing_json === 'string' ? JSON.parse(booking.pricing_json) : booking.pricing_json;
+      } catch {}
+    }
+
+    const fmtAmt = (val) => `₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const printedAt = new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+
+    const pricingRowsHtml = pricing
+      ? `
+        ${pricing.supplierAmount != null ? `<tr><td>Supplier Amount</td><td class="right">${fmtAmt(pricing.supplierAmount)}</td></tr>` : ''}
+        ${pricing.totalTax != null ? `<tr><td>Total Tax (GST)</td><td class="right">${fmtAmt(pricing.totalTax)}</td></tr>` : ''}
+        ${pricing.variableTax != null ? `<tr><td>Variable Tax</td><td class="right">${fmtAmt(pricing.variableTax)}</td></tr>` : ''}
+        ${pricing.commissionAmount != null ? `<tr><td>Commission Amount</td><td class="right neg">${fmtAmt(pricing.commissionAmount)}</td></tr>` : ''}
+        ${pricing.paymentStatus ? `<tr><td>OTA Payment Status</td><td class="right">${pricing.paymentStatus}</td></tr>` : ''}
+      `
+      : `<tr><td>Room Tariff Subtotal</td><td class="right">${fmtAmt(booking.amount)}</td></tr>`;
+
+    const statusBadges = [
+      `<span class="badge ${isPaidFlag ? 'badge-paid' : 'badge-unpaid'}">${isPaidFlag ? 'PAID' : 'UNPAID'}</span>`,
+      isCancelledBooking(booking) ? '<span class="badge badge-danger">CANCELLED</span>' : '',
+      isCheckedInBooking(booking) ? '<span class="badge badge-info">CHECKED IN</span>' : '',
+      isNoShowBooking(booking) ? '<span class="badge badge-danger">NO SHOW</span>' : '',
+      isReconciledBooking(booking) ? '<span class="badge badge-purple">RECONCILED</span>' : ''
+    ].filter(Boolean).join(' ');
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Voucher ${orderCode} - ${booking.hotelName || 'Hotel Sabharwal'}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+      color: #111827;
+      margin: 0;
+      padding: 0;
+      background: #fff;
+    }
+    .voucher {
+      max-width: 186mm;
+      margin: 0 auto;
+      border: 1.5px solid #0A192F;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .header {
+      background: #0A192F;
+      color: #fff;
+      padding: 20px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .brand h1 { margin: 0; font-size: 20px; letter-spacing: 0.5px; }
+    .brand p { margin: 3px 0 0; font-size: 11px; color: #93C5FD; letter-spacing: 1.2px; text-transform: uppercase; }
+    .doc-title { text-align: right; }
+    .doc-title .tag {
+      display: inline-block;
+      background: #D9B15E;
+      color: #0A192F;
+      font-weight: 800;
+      font-size: 11px;
+      letter-spacing: 1px;
+      padding: 4px 10px;
+      border-radius: 4px;
+    }
+    .doc-title .ref { margin-top: 6px; font-size: 15px; font-weight: 800; font-family: monospace; }
+    .body { padding: 20px 24px; }
+    .meta-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid #E5E7EB;
+    }
+    .badges { display: flex; gap: 6px; flex-wrap: wrap; }
+    .badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      padding: 3px 8px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+    }
+    .badge-paid { background: #DCFCE7; color: #15803D; border-color: #86EFAC; }
+    .badge-unpaid { background: #FEF3C7; color: #B45309; border-color: #FCD34D; }
+    .badge-info { background: #DBEAFE; color: #1E40AF; border-color: #93C5FD; }
+    .badge-danger { background: #FEE2E2; color: #B91C1C; border-color: #FCA5A5; }
+    .badge-purple { background: #EDE9FE; color: #6D28D9; border-color: #C4B5FD; }
+    .section { margin-bottom: 16px; }
+    .section-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #0A192F;
+      border-bottom: 1.5px solid #E5E7EB;
+      padding-bottom: 4px;
+      margin-bottom: 10px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .box {
+      background: #F9FAFB;
+      border: 1px solid #E5E7EB;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .label { font-size: 10px; text-transform: uppercase; color: #6B7280; font-weight: 700; letter-spacing: 0.4px; }
+    .val { font-size: 13px; font-weight: 700; color: #111827; margin-top: 3px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    td { padding: 7px 4px; border-bottom: 1px solid #F3F4F6; color: #374151; }
+    td.right { text-align: right; font-weight: 600; color: #111827; }
+    td.neg { color: #DC2626; }
+    tr.total td {
+      border-top: 1.5px solid #0A192F;
+      border-bottom: none;
+      padding-top: 10px;
+      font-size: 15px;
+      font-weight: 800;
+      color: #0A192F;
+    }
+    .notes {
+      background: #FFFBEB;
+      border: 1px solid #FDE68A;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 11.5px;
+      color: #92400E;
+      line-height: 1.5;
+    }
+    .signatures {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      margin-top: 28px;
+      padding-top: 10px;
+    }
+    .sig-line {
+      border-top: 1px dashed #9CA3AF;
+      padding-top: 6px;
+      text-align: center;
+      font-size: 11px;
+      color: #4B5563;
+      font-weight: 600;
+    }
+    .footer {
+      background: #F9FAFB;
+      border-top: 1px solid #E5E7EB;
+      padding: 10px 24px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #6B7280;
+    }
+    @media print {
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="voucher">
+    <div class="header">
+      <div class="brand">
+        <h1>${booking.hotelName || 'Hotel Sabharwal Hospitality'}</h1>
+        <p>${propLocation} • Sabharwal Group (Estd. 1965)</p>
+      </div>
+      <div class="doc-title">
+        <div class="tag">BOOKING VOUCHER</div>
+        <div class="ref">${orderCode}</div>
+      </div>
+    </div>
+
+    <div class="body">
+      <div class="meta-bar">
+        <div class="badges">${statusBadges}</div>
+        <div style="font-size:11px;color:#4B5563;">
+          <strong>Channel:</strong> ${channelLabel}
+          ${booking.ota_booking_id ? ` &nbsp;|&nbsp; <strong>OTA Ref:</strong> ${booking.ota_booking_id}` : ''}
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Guest Information</div>
+        <div class="grid-3">
+          <div class="box"><div class="label">Guest Name</div><div class="val">${booking.name || 'Guest'}</div></div>
+          <div class="box"><div class="label">Phone Number</div><div class="val">${booking.phone || 'Not provided'}</div></div>
+          <div class="box"><div class="label">Email Address</div><div class="val" style="font-size:11.5px;word-break:break-all;">${booking.email || 'Not provided'}</div></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Reservation &amp; Stay Details</div>
+        <div class="grid-3" style="margin-bottom:10px;">
+          <div class="box"><div class="label">Check-In Date</div><div class="val">${ciStr}</div></div>
+          <div class="box"><div class="label">Check-Out Date</div><div class="val">${coStr}</div></div>
+          <div class="box"><div class="label">Duration</div><div class="val">${nightsCount} Night${nightsCount > 1 ? 's' : ''}</div></div>
+        </div>
+        <div class="grid-3">
+          <div class="box"><div class="label">Room Type</div><div class="val">${roomName}</div></div>
+          <div class="box"><div class="label">Rooms</div><div class="val">${booking.rooms || 1} Room(s)</div></div>
+          <div class="box"><div class="label">Occupancy</div><div class="val">${booking.adults || 1} Adult(s)${booking.children ? `, ${booking.children} Child(ren)` : ''}</div></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Payment &amp; Pricing Breakdown</div>
+        <table>
+          <tbody>
+            ${pricingRowsHtml}
+            <tr><td>Payment Channel</td><td class="right">${booking.paymentMethod || 'Pay at Desk'}</td></tr>
+            ${booking.txnId ? `<tr><td>Transaction ID</td><td class="right" style="font-family:monospace;">${booking.txnId}</td></tr>` : ''}
+            ${booking.refundStatus ? `<tr><td style="color:#6D28D9;font-weight:700;">Refund (${booking.refundStatus})</td><td class="right" style="color:#6D28D9;">${fmtAmt(booking.refundAmount)}</td></tr>` : ''}
+            <tr class="total"><td>Total Amount</td><td class="right">${fmtAmt(booking.amount)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      ${booking.notes ? `
+      <div class="section">
+        <div class="section-title">Booking Notes / Remarks</div>
+        <div class="notes">${String(booking.notes).replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
+      </div>` : ''}
+
+      <div class="section" style="margin-bottom:0;">
+        <div class="section-title">Front Desk Record &amp; Signatures</div>
+        <div class="grid-2" style="margin-bottom:10px;">
+          <div class="box"><div class="label">ID Proof Type &amp; Number</div><div class="val" style="height:16px;"></div></div>
+          <div class="box"><div class="label">Assigned Room No.</div><div class="val" style="height:16px;"></div></div>
+        </div>
+        <div class="signatures">
+          <div class="sig-line">Guest Signature</div>
+          <div class="sig-line">Reception / Authorized Signatory</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>Booking Date: ${booking.createdAt || '-'}</span>
+      <span>Printed: ${printedAt}</span>
+      <span>Internal Office Filing Copy</span>
+    </div>
+  </div>
+  <script>window.onload = function() { window.print(); };</script>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank', 'width=850,height=1000');
+    if (!win) {
+      alert('Please allow pop-ups for this site to print the voucher.');
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  };
+
   const handleCheckIn = async (booking) => {
     if (!window.confirm(`Mark ${booking.name || 'this guest'} as Checked In?`)) return;
     setCheckingInId(booking.id);
@@ -2459,6 +2744,25 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
                 <Link2 size={16} /> {copiedBookingId === b.id ? 'Link Copied!' : generatingForId === b.id ? 'Generating...' : 'Collect Payment'}
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => handlePrintVoucher(b)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                backgroundColor: '#0A192F',
+                color: 'white',
+                padding: '10px 16px',
+                borderRadius: 10,
+                fontWeight: 600,
+                fontSize: '0.9rem',
+                border: 'none',
+                cursor: 'pointer'
+              }}
+            >
+              <Download size={16} /> Print Voucher
+            </button>
             <button
               onClick={() => setViewingBooking(null)}
               style={{
