@@ -2138,7 +2138,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   const handlePrintVoucher = (booking) => {
     const orderCode = formatOrderNumber(booking);
     const channelLabel = isOtaBooking(booking) ? (booking.source || 'OTA') : 'Direct Booking';
-    const isPaidFlag = (booking.status || '').toLowerCase().includes('paid') || (booking.status || '').toLowerCase().includes('confirmed');
+    const isPaidFlag = orderCode.startsWith('#PAID_');
     const selectedProp = properties.find(p => String(p.id) === String(booking.hotelId) || (p.name || '').toLowerCase() === (booking.hotelName || '').toLowerCase());
     const propLocation = selectedProp?.location || 'Bengaluru, Karnataka';
     const selectedRoom = rooms.find(r => r.id === booking.roomId);
@@ -2318,6 +2318,34 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
       font-size: 10px;
       color: #6B7280;
     }
+    .payment-stamp {
+      position: absolute;
+      top: 10px;
+      right: 16px;
+      transform: rotate(-10deg);
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      padding: 6px 16px;
+      border-radius: 8px;
+      text-transform: uppercase;
+      pointer-events: none;
+      opacity: 0.88;
+      border: 3.5px double currentColor;
+      box-shadow: inset 0 0 0 1px currentColor;
+      background: rgba(255, 255, 255, 0.72);
+    }
+    .payment-stamp.paid { color: #15803D; }
+    .payment-stamp.due { color: #DC2626; }
+    .channel-info {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: #111827;
+      background: #F3F4F6;
+      border: 1px solid #D1D5DB;
+      padding: 6px 12px;
+      border-radius: 8px;
+    }
     @media print {
       body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
@@ -2339,9 +2367,9 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
     <div class="body">
       <div class="meta-bar">
         <div class="badges">${statusBadges}</div>
-        <div style="font-size:11px;color:#4B5563;">
+        <div class="channel-info">
           <strong>Channel:</strong> ${channelLabel}
-          ${booking.ota_booking_id ? ` &nbsp;|&nbsp; <strong>OTA Ref:</strong> ${booking.ota_booking_id}` : ''}
+          ${booking.ota_booking_id ? ` &nbsp;|&nbsp; <strong>OTA Ref:</strong> <span style="font-family:monospace;">${booking.ota_booking_id}</span>` : ''}
         </div>
       </div>
 
@@ -2368,7 +2396,8 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
         </div>
       </div>
 
-      <div class="section">
+      <div class="section" style="position:relative;">
+        <div class="payment-stamp ${isPaidFlag ? 'paid' : 'due'}">${isPaidFlag ? 'PAID' : 'COLLECT PAYMENT'}</div>
         <div class="section-title">Payment &amp; Pricing Breakdown</div>
         <table>
           <tbody>
