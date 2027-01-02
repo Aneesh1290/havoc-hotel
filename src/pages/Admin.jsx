@@ -2146,14 +2146,22 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
   const isCancelledBooking = (b) => String(b?.status || '').toLowerCase().includes('cancel');
   const isCheckedInBooking = (b) => Number(b?.checked_in) === 1 || b?.checked_in === true || Boolean(checkedInMap[b?.id]) || String(b?.status || '').toLowerCase().includes('checked in');
   const isCurrentBooking = (b) => {
-    if (isCancelledBooking(b) || !b?.checkIn) return false;
+    if (isCancelledBooking(b) || isCheckedInBooking(b) || isNoShowBooking(b) || !b?.checkIn) return false;
     try {
       return isSameDay(parseISO(b.checkIn), new Date());
     } catch {
       return false;
     }
   };
-  const isUpcomingBooking = (b) => !isCancelledBooking(b) && !isCheckedInBooking(b) && !isCurrentBooking(b);
+  const isUpcomingBooking = (b) => {
+    if (isCancelledBooking(b) || isCheckedInBooking(b) || isNoShowBooking(b)) return false;
+    if (b?.checkIn) {
+      try {
+        if (isSameDay(parseISO(b.checkIn), new Date())) return false;
+      } catch {}
+    }
+    return true;
+  };
   const isReconciledBooking = (b) => Number(b?.reconciled) === 1 || b?.reconciled === true || Boolean(reconciledMap[b?.id]);
   const isNoShowBooking = (b) => Number(b?.no_show) === 1 || b?.no_show === true || Boolean(noShowMap[b?.id]);
 
