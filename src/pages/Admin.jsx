@@ -147,6 +147,41 @@ export default function Admin() {
     }
   };
 
+  const [downloadingBackup, setDownloadingBackup] = useState(false);
+
+  const handleDownloadBackup = async () => {
+    const token = localStorage.getItem('adminToken');
+    if (!token) {
+      alert('Session expired. Please log in again.');
+      return;
+    }
+    setDownloadingBackup(true);
+    try {
+      const res = await fetch('/api/admin/backup', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        alert(errData.error || 'Failed to download backup.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `sabharwal-hotels-backup-${new Date().toISOString().slice(0, 10)}.sqlite`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch {
+      alert('Error downloading database backup.');
+    } finally {
+      setDownloadingBackup(false);
+    }
+  };
+
   const handleLogout = () => {
     localStorage.removeItem('adminToken');
     localStorage.removeItem('adminUserData');
@@ -447,6 +482,33 @@ export default function Admin() {
           {canViewTab('reports') && <NavItem icon={<FileText size={20} />} label="Reports" active={activeTab === 'reports'} onClick={() => { setActiveTab('reports'); setMobileSidebarOpen(false); }} />}
           {canViewTab('offers') && <NavItem icon={<Tag size={20} />} label="Offers & Packages" active={activeTab === 'offers'} onClick={() => { setActiveTab('offers'); setMobileSidebarOpen(false); }} />}
           {canViewTab('settings') && <NavItem icon={<Settings size={20} />} label="Settings" active={activeTab === 'settings'} onClick={() => { setActiveTab('settings'); setMobileSidebarOpen(false); }} />}
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => { handleDownloadBackup(); setMobileSidebarOpen(false); }}
+              disabled={downloadingBackup}
+              style={{
+                marginTop: 14,
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                padding: '10px 14px',
+                borderRadius: 10,
+                border: '1px solid #86EFAC',
+                backgroundColor: '#ECFDF5',
+                color: '#059669',
+                fontSize: '0.88rem',
+                fontWeight: 700,
+                cursor: downloadingBackup ? 'not-allowed' : 'pointer',
+                opacity: downloadingBackup ? 0.7 : 1
+              }}
+            >
+              <span>💾</span>
+              {downloadingBackup ? 'Preparing Backup...' : 'Download Backup'}
+            </button>
+          )}
         </div>
       </aside>
 

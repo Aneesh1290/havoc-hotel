@@ -3,6 +3,7 @@ import cors from 'cors';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import db, { dbPath, dataDir as dbDataDir } from './db.js';
@@ -1804,6 +1805,50 @@ app.post('/api/ota/auto-sync', (req, res) => {
     res.json({ success: true, ...getOtaSyncStatus() });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Secure SQLite database backup download (Super Admin JWT required)
+app.get('/api/admin/backup', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const token = bearerToken || (req.query.token ? String(req.query.token) : '');
+
+    if (!token) {
+      return res.status(401).json({ error: 'Authentication required to download database backup.' });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(token, JWT_SECRET);
+    } catch {
+      return res.status(401).json({ error: 'Invalid or expired session token. Please log in again.' });
+    }
+
+    const isSuper = decoded && (decoded.role === 'superadmin' || decoded.username === 'admin');
+    if (!isSuper) {
+      return res.status(403).json({ error: 'Only Super Admin can download database backups.' });
+    }
+
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const downloadName = `sabharwal-hotels-backup-${dateStamp}.sqlite`;
+    const tempBackupPath = path.join(os.tmpdir(), `sabharwal-backup-${Date.now()}.sqlite`);
+
+    await db.backup(tempBackupPath);
+
+    res.download(tempBackupPath, downloadName, (err) => {
+      try {
+        if (fs.existsSync(tempBackupPath)) fs.unlinkSync(tempBackupPath);
+      } catch {}
+      if (err && !res.headersSent) {
+        console.error('[Backup] Download stream error:', err.message);
+        res.status(500).json({ error: 'Failed to stream backup file.' });
+      }
+    });
+  } catch (error) {
+    console.error('[Backup] Failed to create SQLite backup:', error.message);
+    res.status(500).json({ error: error.message });
   }
 });
 
