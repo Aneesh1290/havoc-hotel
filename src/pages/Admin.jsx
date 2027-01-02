@@ -3134,35 +3134,6 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <button
             type="button"
-            onClick={handleToggleAutoSync}
-            disabled={togglingAutoSync}
-            title={autoSyncEnabled ? 'Pause automatic email checking' : 'Resume automatic email checking'}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              backgroundColor: autoSyncEnabled ? '#DCFCE7' : '#FEE2E2',
-              color: autoSyncEnabled ? '#15803D' : '#DC2626',
-              padding: '10px 16px',
-              borderRadius: 8,
-              fontWeight: 700,
-              fontSize: '0.88rem',
-              border: autoSyncEnabled ? '1px solid #86EFAC' : '1px solid #FECACA',
-              cursor: togglingAutoSync ? 'not-allowed' : 'pointer',
-              opacity: togglingAutoSync ? 0.7 : 1
-            }}
-          >
-            <span style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              backgroundColor: autoSyncEnabled ? '#16A34A' : '#DC2626',
-              display: 'inline-block'
-            }} />
-            {autoSyncEnabled ? 'Auto-Sync: ON' : 'Auto-Sync: OFF'}
-          </button>
-          <button
-            type="button"
             onClick={handleSyncOtas}
             disabled={syncingOtas}
             style={{
