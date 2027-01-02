@@ -2319,21 +2319,18 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
       color: #6B7280;
     }
     .payment-stamp {
-      position: absolute;
-      top: 10px;
-      right: 16px;
-      transform: rotate(-10deg);
-      font-size: 22px;
+      display: inline-block;
+      transform: rotate(-4deg);
+      font-size: 16px;
       font-weight: 900;
-      letter-spacing: 2px;
-      padding: 6px 16px;
-      border-radius: 8px;
+      letter-spacing: 1.8px;
+      padding: 4px 12px;
+      border-radius: 6px;
       text-transform: uppercase;
-      pointer-events: none;
-      opacity: 0.88;
-      border: 3.5px double currentColor;
+      border: 3px double currentColor;
       box-shadow: inset 0 0 0 1px currentColor;
-      background: rgba(255, 255, 255, 0.72);
+      background: #FFFFFF;
+      line-height: 1.1;
     }
     .payment-stamp.paid { color: #15803D; }
     .payment-stamp.due { color: #DC2626; }
@@ -2366,10 +2363,13 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
 
     <div class="body">
       <div class="meta-bar">
-        <div class="badges">${statusBadges}</div>
-        <div class="channel-info">
-          <strong>Channel:</strong> ${channelLabel}
-          ${booking.ota_booking_id ? ` &nbsp;|&nbsp; <strong>OTA Ref:</strong> <span style="font-family:monospace;">${booking.ota_booking_id}</span>` : ''}
+        <div class="badges" style="align-items:center;">${statusBadges}</div>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div class="payment-stamp ${isPaidFlag ? 'paid' : 'due'}">${isPaidFlag ? 'PAID' : 'COLLECT PAYMENT'}</div>
+          <div class="channel-info">
+            <strong>Channel:</strong> ${channelLabel}
+            ${booking.ota_booking_id ? ` &nbsp;|&nbsp; <strong>OTA Ref:</strong> <span style="font-family:monospace;">${booking.ota_booking_id}</span>` : ''}
+          </div>
         </div>
       </div>
 
@@ -2396,8 +2396,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
         </div>
       </div>
 
-      <div class="section" style="position:relative;">
-        <div class="payment-stamp ${isPaidFlag ? 'paid' : 'due'}">${isPaidFlag ? 'PAID' : 'COLLECT PAYMENT'}</div>
+      <div class="section">
         <div class="section-title">Payment &amp; Pricing Breakdown</div>
         <table>
           <tbody>
