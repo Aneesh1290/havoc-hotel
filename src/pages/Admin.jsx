@@ -26,6 +26,7 @@ const STAFF_MENU_TABS = [
 export default function Admin() {
   const { properties, bookings, inventoryAlerts, addProperty, removeProperty, updateProperty, rooms, addRoomType, removeRoomType, updateRoomType, removeBooking } = useHotels();
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [bookingsResetKey, setBookingsResetKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   
@@ -439,7 +440,7 @@ export default function Admin() {
             <NavItem icon={<ShieldCheck size={20} />} label="Staff & Permissions" active={activeTab === 'users'} onClick={() => { setActiveTab('users'); setMobileSidebarOpen(false); }} />
           )}
           {canViewTab('guests') && <NavItem icon={<Users size={20} />} label="Registered Guests" active={activeTab === 'guests'} onClick={() => { setActiveTab('guests'); setMobileSidebarOpen(false); }} />}
-          {canViewTab('bookings') && <NavItem icon={<CalendarDays size={20} />} label="Bookings" active={activeTab === 'bookings'} onClick={() => { setActiveTab('bookings'); setMobileSidebarOpen(false); }} />}
+          {canViewTab('bookings') && <NavItem icon={<CalendarDays size={20} />} label="Bookings" active={activeTab === 'bookings'} onClick={() => { setActiveTab('bookings'); setBookingsResetKey(k => k + 1); setMobileSidebarOpen(false); }} />}
           {canViewTab('properties') && <NavItem icon={<Building2 size={20} />} label="Properties" active={activeTab === 'properties'} onClick={() => { setActiveTab('properties'); setMobileSidebarOpen(false); }} />}
           {canViewTab('rooms') && <NavItem icon={<BedDouble size={20} />} label="Rooms" active={activeTab === 'rooms'} onClick={() => { setActiveTab('rooms'); setMobileSidebarOpen(false); }} />}
           {canViewTab('payments') && <NavItem icon={<CreditCard size={20} />} label="Payments" active={activeTab === 'payments'} onClick={() => { setActiveTab('payments'); setMobileSidebarOpen(false); }} />}
@@ -502,7 +503,7 @@ export default function Admin() {
           {activeTab === 'users' && <UsersManagementView properties={properties} />}
           {activeTab === 'guests' && <GuestsView />}
           {activeTab === 'properties' && <PropertiesView properties={accessibleProperties} bookings={accessibleBookings} addProperty={addProperty} removeProperty={removeProperty} updateProperty={updateProperty} rooms={accessibleRooms} isSuperAdmin={isSuperAdmin} />}
-          {activeTab === 'bookings' && <BookingsView bookings={accessibleBookings} properties={accessibleProperties} rooms={accessibleRooms} removeBooking={removeBooking} searchQuery={searchQuery} isSuperAdmin={isSuperAdmin} />}
+          {activeTab === 'bookings' && <BookingsView bookings={accessibleBookings} properties={accessibleProperties} rooms={accessibleRooms} removeBooking={removeBooking} searchQuery={searchQuery} isSuperAdmin={isSuperAdmin} resetKey={bookingsResetKey} />}
           {activeTab === 'rooms' && <RoomsView properties={accessibleProperties} rooms={accessibleRooms} addRoomType={addRoomType} removeRoomType={removeRoomType} updateRoomType={updateRoomType} />}
           {activeTab === 'payments' && <PaymentsView bookings={accessibleBookings} properties={accessibleProperties} />}
           {activeTab === 'reports' && <ReportsView bookings={accessibleBookings} properties={accessibleProperties} rooms={accessibleRooms} inventoryAlerts={inventoryAlerts} />}
@@ -2019,10 +2020,14 @@ function PropertiesView({ properties, bookings = [], addProperty, removeProperty
   );
 }
 
-function BookingsView({ bookings = [], properties = [], rooms = [], removeBooking, searchQuery = '', isSuperAdmin = false }) {
+function BookingsView({ bookings = [], properties = [], rooms = [], removeBooking, searchQuery = '', isSuperAdmin = false, resetKey = 0 }) {
   const [copiedBookingId, setCopiedBookingId] = useState(null);
   const [generatingForId, setGeneratingForId] = useState(null);
   const [viewingBooking, setViewingBooking] = useState(null);
+
+  useEffect(() => {
+    setViewingBooking(null);
+  }, [resetKey]);
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState('all');
   const [bookingSourceTab, setBookingSourceTab] = useState('all'); // 'all' | 'direct' | 'ota' | 'upcoming' | 'checked_in' | 'cancelled'
