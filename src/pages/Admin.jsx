@@ -2091,7 +2091,7 @@ function BookingsView({ bookings = [], properties = [], rooms = [], removeBookin
       return false;
     }
   };
-  const isUpcomingBooking = (b) => !isCancelledBooking(b) && !isCheckedInBooking(b);
+  const isUpcomingBooking = (b) => !isCancelledBooking(b) && !isCheckedInBooking(b) && !isCurrentBooking(b);
   const isReconciledBooking = (b) => Number(b?.reconciled) === 1 || b?.reconciled === true || Boolean(reconciledMap[b?.id]);
   const isNoShowBooking = (b) => Number(b?.no_show) === 1 || b?.no_show === true || Boolean(noShowMap[b?.id]);
 
